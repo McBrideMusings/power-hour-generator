@@ -73,6 +73,8 @@ go run ./cmd/powerhour fetch --project <dir> [flags]
 | `--collection <name>` | Target a specific collection |
 | `--json` | Machine-readable output |
 
+Rows in a collection with `library: mtvarr` take their videos from mtvarr; see [Libraries](/guide/configuration#libraries).
+
 ### `powerhour render`
 
 Render cached sources into segments with scaling, fades, overlays, and audio normalization.
@@ -220,7 +222,7 @@ powerhour doctor --project <dir> [--json]
 go run ./cmd/powerhour doctor --project <dir> [--json]
 ```
 
-Runs a series of health checks including configuration validity, tool availability, filter support, cache index integrity, and render state consistency. Reports issues with suggested remediation steps. Results can be output as structured JSON for programmatic use.
+Runs a series of health checks including configuration validity, tool availability, filter support, cache index integrity, and render state consistency. When a collection uses `library: mtvarr`, it also checks the mtvarr address, API key and mounted share. Reports issues with suggested remediation steps. Results can be output as structured JSON for programmatic use.
 
 ### `powerhour export`
 
@@ -292,7 +294,7 @@ go run ./cmd/powerhour cache remove <identifier> [flags]
 | `--dry-run` | Show what would be removed without deleting |
 | `--keep-file` | Remove index entry but leave cached file on disk |
 
-The identifier can be a YouTube video ID (e.g., `dQw4w9WgXcQ`), a full identifier (e.g., `youtube:dQw4w9WgXcQ`), or a filename or path substring matching the cached file. For URL-backed entries, the cached file is deleted; for local files, only the index entry is removed.
+The identifier can be a YouTube video ID (e.g., `dQw4w9WgXcQ`), a full identifier (e.g., `youtube:dQw4w9WgXcQ`), or a filename or path substring matching the cached file. A download powerhour made is deleted; a local original, or a file in an mtvarr library, loses only its index entry.
 
 ### `powerhour cache doctor`
 
@@ -410,7 +412,26 @@ go run ./cmd/powerhour library import --project <dir> [--dry-run]
 | `--project <dir>` | Path to the project directory to import from (required) |
 | `--dry-run` | Print actions without moving files |
 
-Moves project-local cache files into the global library, updating the global index. Entries already present in the library with a live file are skipped. After import, the project will use the global library automatically for subsequent operations.
+Moves project-local cache files into the global library, updating the global index. Entries already present in the library with a live file are skipped. After import, the project will use the global library automatically for subsequent operations. Only downloads powerhour made are moved; local originals and files in an mtvarr library stay where they are.
+
+### `powerhour library match`
+
+Decide whether videos in an mtvarr library are the ones your rows link to.
+
+```bash
+powerhour library match [--collection <name>] [--index <n|n-m>] [--json]
+powerhour library match --accept <youtube-id>=<library-id>
+powerhour library match --decline <youtube-id>=<library-id>
+```
+
+| Flag | Description |
+|------|-------------|
+| `--collection <name>` | Only this collection |
+| `--index <n\|n-m>` | Only these plan rows |
+| `--accept <youtube-id>=<library-id>` | They are the same video; mtvarr stores the YouTube id |
+| `--decline <youtube-id>=<library-id>` | They differ; the next fetch downloads the row's video |
+
+In a terminal it asks about each pair, showing both lengths. With `--json` it lists the undecided pairs and their ids. In the dashboard, `m` on an mtvarr collection opens it.
 
 ### `powerhour library prune`
 
@@ -426,6 +447,8 @@ go run ./cmd/powerhour library prune [--dry-run] [--older-than <duration>]
 | `--dry-run` | List what would be removed without deleting |
 | `--older-than <duration>` | Prune entries not used within this duration (default: `90d`, e.g., `30d`, `6m`, `1y`) |
 
+Only downloads powerhour made are deleted. A local original, or a file in an mtvarr library, loses its index entry and keeps its file.
+
 ### `powerhour library verify`
 
 Check integrity of library sources via ffprobe.
@@ -437,9 +460,9 @@ go run ./cmd/powerhour library verify [--fix] [--json]
 
 | Flag | Description |
 |------|-------------|
-| `--fix` | Re-download corrupt or missing URL sources |
+| `--fix` | Remove corrupt downloads so the next `fetch` gets them again |
 
-Verifies that all library files are readable and not corrupted. With `--fix`, attempts to re-download any corrupt or missing URL-backed sources.
+Verifies that all library files are readable and not corrupted. With `--fix`, removes a corrupt download powerhour made and clears its index path so the next `fetch` downloads it again. Local originals and files in an mtvarr library are left in place.
 
 ## Playback Order
 

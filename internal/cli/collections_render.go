@@ -238,6 +238,7 @@ func runCollectionRender(ctx context.Context, cmd *cobra.Command, pp paths.Proje
 	}
 
 	var fullResults []render.Result
+	var warnings []string
 	var renderErr error
 
 	if mode == tui.ModeTUI {
@@ -298,6 +299,7 @@ func runCollectionRender(ctx context.Context, cmd *cobra.Command, pp paths.Proje
 				return
 			}
 			fullResults = jobResult.Results
+			warnings = jobResult.Warnings
 			segments = jobResult.Segments
 		})
 		if err != nil {
@@ -307,6 +309,9 @@ func runCollectionRender(ctx context.Context, cmd *cobra.Command, pp paths.Proje
 			return renderErr
 		}
 
+		for _, w := range warnings {
+			fmt.Fprintln(cmd.ErrOrStderr(), w)
+		}
 		printCollectionRenderSummary(outWriter, fullResults)
 	} else {
 		// Non-TUI: fetch then render sequentially.
@@ -325,7 +330,12 @@ func runCollectionRender(ctx context.Context, cmd *cobra.Command, pp paths.Proje
 			return jobErr
 		}
 		fullResults = jobResult.Results
+		warnings = jobResult.Warnings
 		segments = jobResult.Segments
+
+		for _, w := range warnings {
+			fmt.Fprintln(cmd.ErrOrStderr(), w)
+		}
 
 		if mode == tui.ModeJSON {
 			return writeCollectionRenderJSON(cmd, pp.Root, collectionClips, fullResults)

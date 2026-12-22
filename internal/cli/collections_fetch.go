@@ -119,6 +119,7 @@ func runCollectionFetch(ctx context.Context, cmd *cobra.Command, pp paths.Projec
 				})
 			}
 
+			opts.Collection = collRow.CollectionName
 			result, err := svc.Resolve(ctx, idx, row, opts)
 			if err != nil {
 				counts.Failed++
@@ -161,6 +162,14 @@ func runCollectionFetch(ctx context.Context, cmd *cobra.Command, pp paths.Projec
 				}
 			}
 
+			warning := result.Warning
+			if result.Pending != nil {
+				warning = result.Pending.Error()
+			}
+			if warning != "" {
+				logger.Printf("fetch collection=%s row %03d: %s", collRow.CollectionName, row.Index, warning)
+			}
+
 			id := result.ID
 			if id == "" {
 				id = result.Identifier
@@ -186,6 +195,7 @@ func runCollectionFetch(ctx context.Context, cmd *cobra.Command, pp paths.Projec
 				MediaID:    result.ID,
 				SizeBytes:  result.Entry.SizeBytes,
 				Probed:     result.Probed,
+				Warning:    warning,
 			})
 		}
 	}
@@ -210,6 +220,11 @@ func runCollectionFetch(ctx context.Context, cmd *cobra.Command, pp paths.Projec
 		printFetchSummary(outWriter, counts)
 	} else {
 		writeFetchTable(cmd, pp.Root, outcomes, counts)
+	}
+	for _, o := range outcomes {
+		if o.Warning != "" {
+			fmt.Fprintf(cmd.ErrOrStderr(), "%s %03d - %s\n", o.ClipType, o.Index, o.Warning)
+		}
 	}
 	if counts.Failed > 0 {
 		writeFetchFailures(cmd, outcomes)

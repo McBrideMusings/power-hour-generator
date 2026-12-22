@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -74,22 +73,22 @@ func runLibraryPrune(cmd *cobra.Command, _ []string) error {
 
 		if pruneDryRun {
 			fmt.Fprintf(out, "would prune %s", truncateStr(id, 60))
-			if path != "" {
+			if e.OwnsFile() {
 				fmt.Fprintf(out, " (%s)", formatSize(e.SizeBytes))
+				result.FreedBytes += e.SizeBytes
+			} else {
+				fmt.Fprint(out, " (index entry only)")
 			}
 			fmt.Fprintln(out)
 			result.Pruned++
-			result.FreedBytes += e.SizeBytes
 			continue
 		}
 
-		// Delete the file
-		if path != "" {
-			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-				fmt.Fprintf(out, "error removing %s: %v\n", path, err)
-				result.Skipped++
-				continue
-			}
+		removed, err := cache.RemoveOwnedFile(e)
+		if err != nil {
+			fmt.Fprintf(out, "error removing %s: %v\n", path, err)
+			result.Skipped++
+			continue
 		}
 
 		// Remove from index
@@ -102,10 +101,14 @@ func runLibraryPrune(cmd *cobra.Command, _ []string) error {
 		}
 
 		result.Pruned++
-		result.FreedBytes += e.SizeBytes
+		freed := "index entry only"
+		if removed {
+			result.FreedBytes += e.SizeBytes
+			freed = formatSize(e.SizeBytes)
+		}
 
 		if !outputJSON {
-			fmt.Fprintf(out, "pruned %s (%s)\n", truncateStr(id, 60), formatSize(e.SizeBytes))
+			fmt.Fprintf(out, "pruned %s (%s)\n", truncateStr(id, 60), freed)
 		}
 	}
 

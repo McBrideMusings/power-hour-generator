@@ -19,6 +19,7 @@ import (
 	"powerhour/internal/cache"
 	"powerhour/internal/cachedoctor"
 	"powerhour/internal/config"
+	"powerhour/internal/library"
 	"powerhour/internal/paths"
 	"powerhour/internal/playback"
 	"powerhour/internal/project"
@@ -500,6 +501,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.statusMsg = msg.status
 		}
 		m = reloadState(m)
+		return m, nil
+
+	case libraryMatchDoneMsg:
+		m = reloadState(m)
+		if msg.err != nil {
+			m.statusMsg = fmt.Sprintf("Library match: %v", msg.err)
+		} else {
+			m.statusMsg = "Library match finished"
+		}
 		return m, nil
 
 	case finalizeDoneMsg:
@@ -1839,6 +1849,13 @@ func (m Model) handleCollectionKeyWithMutations(cvIdx int, msg tea.KeyMsg) (tea.
 		m.statusMsg = fmt.Sprintf("Opened %s — press u to refresh", filepath.Base(coll.Plan))
 		return m, nil
 
+	case "m":
+		if v.collCfg.Config.LibraryName() == config.LibraryFolder {
+			return m, nil
+		}
+		c := execCommand("powerhour", "library", "match", "--project", m.pp.Root, "--collection", m.collectionNames[cvIdx])
+		return m, tea.ExecProcess(c, func(err error) tea.Msg { return libraryMatchDoneMsg{err: err} })
+
 	case "f":
 		if len(v.rows) == 0 {
 			return m, nil
@@ -3059,6 +3076,8 @@ type renderDoneMsg struct {
 	status string
 }
 type finalizeDoneMsg struct{ err error }
+
+type libraryMatchDoneMsg struct{ err error }
 type fetchDoneMsg struct {
 	err    error
 	status string
@@ -3188,11 +3207,18 @@ func (m Model) startCollectionFetchJob(cvIdx int, rows []csvplan.CollectionRow, 
 	m.statusMsg = label + "..."
 	events := make(chan dashboardJobEvent, max(16, len(rows)*4))
 	m.job = dashboardJobState{active: true, label: label, events: events}
-	go runDashboardFetchJob(m.pp, cvIdx, rows, all, events)
+	go runDashboardFetchJob(m.pp, collName, cvIdx, rows, all, events)
 	return m
 }
 
-func runDashboardFetchJob(pp paths.ProjectPaths, cvIdx int, rows []csvplan.CollectionRow, all bool, events chan<- dashboardJobEvent) {
+// matchNote is the row note for a video its library may already hold.
+func matchNote(m *library.MatchError) string {
+	c := m.Candidates[0]
+	return fmt.Sprintf("%s may already have this: %s – %s (%s, yours %s) — press m to decide",
+		m.Library, c.Artist, c.Title, library.FormatLength(c.Duration), library.FormatLength(m.Duration))
+}
+
+func runDashboardFetchJob(pp paths.ProjectPaths, collName string, cvIdx int, rows []csvplan.CollectionRow, all bool, events chan<- dashboardJobEvent) {
 	defer close(events)
 	ctx := context.Background()
 	logger := log.New(io.Discard, "", 0)
@@ -3214,7 +3240,11 @@ func runDashboardFetchJob(pp paths.ProjectPaths, cvIdx int, rows []csvplan.Colle
 	}
 	for _, row := range rows {
 		events <- jobRowStatusEvent{collectionIdx: cvIdx, rowIndex: row.Index, status: "fetching"}
-		result, err := svc.Resolve(ctx, idx, row.ToRow(), cache.ResolveOptions{})
+		result, err := svc.Resolve(ctx, idx, row.ToRow(), cache.ResolveOptions{Collection: collName})
+		if match, ok := library.AsMatchError(err); ok {
+			events <- jobRowStatusEvent{collectionIdx: cvIdx, rowIndex: row.Index, status: "note:" + matchNote(match)}
+			continue
+		}
 		if err != nil {
 			events <- jobRowStatusEvent{collectionIdx: cvIdx, rowIndex: row.Index, status: "note:ERROR - " + strings.TrimSpace(err.Error())}
 			events <- jobCompletedEvent{label: "Fetch", err: err}
@@ -3233,6 +3263,11 @@ func runDashboardFetchJob(pp paths.ProjectPaths, cvIdx int, rows []csvplan.Colle
 			finalStatus = "cached"
 		case cache.ResolveStatusMissing:
 			finalStatus = "note:ERROR - source could not be resolved"
+		}
+		if result.Pending != nil {
+			finalStatus = "note:" + matchNote(result.Pending)
+		} else if result.Warning != "" {
+			finalStatus = "note:WARNING - " + result.Warning
 		}
 		events <- jobRowStatusEvent{collectionIdx: cvIdx, rowIndex: row.Index, status: finalStatus}
 	}
@@ -3344,7 +3379,11 @@ func runDashboardRenderJob(pp paths.ProjectPaths, cfg config.Config, order playb
 			return
 		}
 	}
-	events <- jobCompletedEvent{label: "Render", err: nil}
+	label := "Render"
+	if n := len(jobResult.Warnings); n > 0 {
+		label = fmt.Sprintf("Render (%d warnings; first: %s)", n, jobResult.Warnings[0])
+	}
+	events <- jobCompletedEvent{label: label, err: nil}
 }
 
 type dashboardRenderReporter struct {
@@ -3646,12 +3685,9 @@ func (m Model) processDeleteCacheEntry() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	// Delete the cached file for URL-sourced entries only.
-	if idxEntry.SourceType == cache.SourceTypeURL && idxEntry.CachedPath != "" {
-		if err := os.Remove(idxEntry.CachedPath); err != nil && !os.IsNotExist(err) {
-			m = m.setCacheCursorNote(fmt.Sprintf("remove file: %v", err))
-			return m, nil
-		}
+	if _, err := cache.RemoveOwnedFile(idxEntry); err != nil {
+		m = m.setCacheCursorNote(fmt.Sprintf("remove file: %v", err))
+		return m, nil
 	}
 
 	// Remove from index and all referencing links.

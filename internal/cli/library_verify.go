@@ -100,9 +100,11 @@ func runLibraryVerify(cmd *cobra.Command, _ []string) error {
 					fmt.Fprintf(out, "CORRUPT  %s (%s)\n", truncateStr(e.Identifier, 60), err.Error())
 				}
 
-				if verifyFix && e.SourceType == cache.SourceTypeURL && len(e.Links) > 0 {
+				if verifyFix && e.OwnsFile() && len(e.Links) > 0 {
 					// Remove corrupt file so re-fetch can occur
-					os.Remove(path)
+					if _, err := cache.RemoveOwnedFile(e); err != nil {
+						return fmt.Errorf("remove corrupt file: %w", err)
+					}
 					updated := e
 					updated.CachedPath = ""
 					idx.SetEntry(updated)

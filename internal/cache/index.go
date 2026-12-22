@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,6 +30,11 @@ type Index struct {
 	Entries map[string]Entry           `json:"entries"`
 	Links   map[string]string          `json:"links,omitempty"`
 	Meta    map[string]json.RawMessage `json:"meta,omitempty"`
+	// Declined maps a YouTube id to library videos of the same artist and
+	// title that a person said are a different video.
+	Declined map[string][]string `json:"declined,omitempty"`
+
+	superseded []supersededCopy
 }
 
 // Entry keeps metadata about a cached media artifact.
@@ -40,6 +46,7 @@ type Entry struct {
 	Source      string         `json:"source"`
 	SourceType  SourceType     `json:"source_type"`
 	CachedPath  string         `json:"cached_path"`
+	Library     string         `json:"library,omitempty"` // the library managing CachedPath; empty when powerhour owns it
 	RetrievedAt time.Time      `json:"retrieved_at"`
 	LastProbeAt time.Time      `json:"last_probe_at"`
 	SizeBytes   int64          `json:"size_bytes,omitempty"`
@@ -91,7 +98,8 @@ func LoadFromPath(indexPath string) (*Index, error) {
 }
 
 // SaveToPath writes an index to the given file path, creating the containing
-// directory if needed. The write is performed atomically.
+// directory if needed. The write is performed atomically. Local copies the index
+// no longer needs are removed afterwards.
 func SaveToPath(indexPath string, idx *Index) error {
 	if err := os.MkdirAll(filepath.Dir(indexPath), 0o755); err != nil {
 		return fmt.Errorf("ensure index dir: %w", err)
@@ -116,7 +124,16 @@ func SaveToPath(indexPath string, idx *Index) error {
 		return fmt.Errorf("replace index: %w", err)
 	}
 
-	return nil
+	return idx.removeSuperseded()
+}
+
+// clone copies the index so a lookup can resolve against it without changing it.
+func (idx *Index) clone() *Index {
+	c := *idx
+	c.Entries = maps.Clone(idx.Entries)
+	c.Links = maps.Clone(idx.Links)
+	c.superseded = nil
+	return &c
 }
 
 // Load reads the index.json file from the provided project paths, returning an

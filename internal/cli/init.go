@@ -154,6 +154,9 @@ cache:
 library:
     # mode: shared    # shared (default) or local
     # path: ""        # custom library root override
+    # mtvarr:         # for collections that set "library: mtvarr"
+    #     url: ""     # the mtvarr address; its key comes from MTVARR_API_KEY
+    #     mount: ""   # where its library share is mounted on this machine
 segments_base_dir: segments
 tui:
     # Auto re-render a row in the dashboard right after an inline edit

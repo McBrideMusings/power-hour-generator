@@ -35,6 +35,9 @@ type CollectionConfig struct {
 	// modulo wraparound). A property of the pool itself, not of any one
 	// sequence/interleave entry that references it.
 	Selection string `yaml:"selection,omitempty"`
+	// Library names where this collection's downloaded videos live: "folder"
+	// (the default) or "mtvarr".
+	Library string `yaml:"library,omitempty"`
 	// Display is a presentational label template for this collection's rows,
 	// using the same {token} syntax as overlay text. Any declared column or
 	// defaults value is a valid token. Purely presentational — never affects
@@ -46,6 +49,20 @@ type CollectionConfig struct {
 	// "link"); values are ordered lists of cache entry fields consulted to
 	// fill that column. When unset, DefaultCollectionFieldMap is used.
 	FieldMap map[string][]string `yaml:"field_map,omitempty"`
+}
+
+// Values for CollectionConfig.Library.
+const (
+	LibraryFolder = "folder"
+	LibraryMtvarr = "mtvarr"
+)
+
+// LibraryName returns the normalized library name, "folder" when unset.
+func (c CollectionConfig) LibraryName() string {
+	if name := strings.ToLower(strings.TrimSpace(c.Library)); name != "" {
+		return name
+	}
+	return LibraryFolder
 }
 
 // Selection is the normalized form of CollectionConfig.Selection — whether a
@@ -259,6 +276,15 @@ type DownloadsConfig struct {
 type LibraryConfig struct {
 	Mode string `yaml:"mode,omitempty"` // "shared" (default) or "local"
 	Path string `yaml:"path,omitempty"` // custom library root path override
+	// Mtvarr connects collections that set `library: mtvarr`.
+	Mtvarr *MtvarrConfig `yaml:"mtvarr,omitempty"`
+}
+
+// MtvarrConfig locates an mtvarr service. Its API key is never stored here;
+// it comes from the MTVARR_API_KEY environment variable.
+type MtvarrConfig struct {
+	URL   string `yaml:"url"`   // the service's address
+	Mount string `yaml:"mount"` // where its library share is mounted on this machine
 }
 
 // VideoConfig contains video sizing and framerate information.

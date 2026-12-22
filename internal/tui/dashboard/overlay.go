@@ -104,6 +104,7 @@ func renderHelpOverlay(viewKind string, width, height int) string {
 			"Ctrl+R       While inline-editing a link: probe metadata for the current URL",
 			"E            Open the collection's plan file in the OS default app",
 			"f/F          Fetch the selected row / all rows",
+			"m            Decide possible library matches (library: mtvarr)",
 			"r/R          Render the selected row / all rows",
 			"v            Play the selected row in VLC",
 			"Alt+V        Play the full untrimmed source (for finding a clip's start time)",

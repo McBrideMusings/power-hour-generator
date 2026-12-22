@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -79,12 +78,9 @@ func runCacheRemove(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	shouldDeleteFile := !cacheRemoveKeepFile &&
-		entry.SourceType == cache.SourceTypeURL &&
-		entry.CachedPath != ""
-
-	if shouldDeleteFile {
-		if err := os.Remove(entry.CachedPath); err != nil && !os.IsNotExist(err) {
+	deleted := false
+	if !cacheRemoveKeepFile {
+		if deleted, err = cache.RemoveOwnedFile(entry); err != nil {
 			return fmt.Errorf("remove cached file: %w", err)
 		}
 	}
@@ -101,7 +97,7 @@ func runCacheRemove(cmd *cobra.Command, args []string) error {
 	}
 
 	fmt.Fprintf(out, "Removed: %s\n", title)
-	if shouldDeleteFile {
+	if deleted {
 		fmt.Fprintf(out, "  Deleted: %s\n", entry.CachedPath)
 	}
 

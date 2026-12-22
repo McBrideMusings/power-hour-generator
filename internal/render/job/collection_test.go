@@ -223,6 +223,12 @@ func TestRunCollectionJob_AutoFetchSuccess(t *testing.T) {
 				SourceType: cache.SourceTypeURL,
 				CachedPath: filepath.Join(pp.CacheDir, "abc123.mp4"),
 			}
+			if err := os.MkdirAll(pp.CacheDir, 0o755); err != nil {
+				return cache.ResolveResult{}, err
+			}
+			if err := os.WriteFile(entry.CachedPath, []byte("video"), 0o644); err != nil {
+				return cache.ResolveResult{}, err
+			}
 			idx.SetEntry(entry)
 			idx.SetLink(row.Link, entry.Identifier)
 			return cache.ResolveResult{Status: cache.ResolveStatusDownloaded, Updated: true, Entry: entry}, nil

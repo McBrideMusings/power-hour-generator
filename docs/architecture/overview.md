@@ -30,6 +30,7 @@ internal/
   cli/                      # Cobra commands (init, fetch, render, validate, etc.)
   config/                   # YAML config parsing with defaults
   cache/                    # Source download caching and index management
+  library/                  # Where downloaded videos live: the folder or mtvarr
   render/                   # FFmpeg filter graph construction and execution
   project/                  # Config + CSV → clip timeline resolution
   paths/                    # Project directory layout resolution
