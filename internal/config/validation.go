@@ -32,6 +32,7 @@ func (c Config) ValidateStrict(projectRoot string, knownSegmentTokens []string) 
 	results = append(results, c.validateExternalFiles(projectRoot)...)
 	results = append(results, c.validateOverlayEntries()...)
 	results = append(results, c.validateCollectionSelection()...)
+	results = append(results, c.validateCollectionLibrary()...)
 	results = append(results, c.validateCacheConfig()...)
 	results = append(results, c.validatePlanPaths(projectRoot)...)
 	results = append(results, c.validateDisplayTemplates(projectRoot)...)
@@ -106,6 +107,30 @@ func (c Config) validateCollectionSelection() []ValidationResult {
 			results = append(results, ValidationResult{
 				Level:   "error",
 				Message: fmt.Sprintf("collection %q: selection %q must be \"once\" or \"repeat\"", name, coll.Selection),
+			})
+		}
+	}
+	return results
+}
+
+// validateCollectionLibrary rejects an unknown library name, and mtvarr
+// without the address and mount it needs.
+func (c Config) validateCollectionLibrary() []ValidationResult {
+	var results []ValidationResult
+	for name, coll := range c.Collections {
+		switch lib := coll.LibraryName(); lib {
+		case LibraryFolder:
+		case LibraryMtvarr:
+			if m := c.Library.Mtvarr; m == nil || strings.TrimSpace(m.URL) == "" || strings.TrimSpace(m.Mount) == "" {
+				results = append(results, ValidationResult{
+					Level:   "error",
+					Message: fmt.Sprintf("collection %q: library \"mtvarr\" needs library.mtvarr.url and library.mtvarr.mount", name),
+				})
+			}
+		default:
+			results = append(results, ValidationResult{
+				Level:   "error",
+				Message: fmt.Sprintf("collection %q: library %q must be \"folder\" or \"mtvarr\"", name, coll.Library),
 			})
 		}
 	}

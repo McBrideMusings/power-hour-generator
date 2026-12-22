@@ -103,6 +103,16 @@ func runLibraryImport(cmd *cobra.Command, _ []string) error {
 			continue
 		}
 
+		// Only powerhour's own downloads move; a local original or a file its
+		// library manages keeps its place and is just indexed.
+		if !entry.OwnsFile() {
+			if _, exists := libIdx.GetByIdentifier(id); !exists && !importDryRun {
+				libIdx.SetEntry(entry)
+			}
+			stats.Skipped++
+			continue
+		}
+
 		// Skip if already in library dir
 		if strings.HasPrefix(cachedPath, libSourcesDir+string(filepath.Separator)) || cachedPath == libSourcesDir {
 			stats.AlreadyGlobal++
@@ -220,6 +230,11 @@ func runLibraryImport(cmd *cobra.Command, _ []string) error {
 		if _, ok := libIdx.LookupLink(link); !ok {
 			libIdx.SetLink(link, identifier)
 			stats.LinksMerged++
+		}
+	}
+	for videoID, refs := range localIdx.Declined {
+		for _, ref := range refs {
+			libIdx.Decline(videoID, ref)
 		}
 	}
 

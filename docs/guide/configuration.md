@@ -96,6 +96,35 @@ downloads:
 
 `global_cache` enables a shared cache at `~/.powerhour/cache/` so multiple projects can reuse the same downloaded media. Defaults to `true`. Set to `false` to keep downloads in the project-local `cache/` directory. Use `powerhour library import` to move existing local cache files into the library.
 
+## Libraries
+
+A collection's downloaded videos live in a library. `folder`, the default, is the shared download folder. `mtvarr` is a music video library served by an mtvarr instance.
+
+```yaml
+library:
+  mtvarr:
+    url: http://mtvarr.local:8000
+    mount: /Volumes/media/musicvideos
+collections:
+  songs:
+    plan: songs.yaml
+    library: mtvarr
+  interstitials:
+    plan: interstitials.yaml
+```
+
+`mount` is where mtvarr's library share is mounted on this machine; powerhour reads the video files from there. The API key comes from the `MTVARR_API_KEY` environment variable and is never read from the config file.
+
+For a YouTube row in an `mtvarr` collection, `fetch` and `render`:
+
+1. Ask mtvarr for the row's YouTube id, and use its file when it has one.
+2. Stop at that row when mtvarr has a video with the same artist and title but no YouTube id. A different cut would make `start_time` land in the wrong place, so `powerhour library match` shows both lengths and asks once.
+3. Otherwise download the video and upload it to mtvarr, which names and files it. The plan's artist and title are used for the name, and YouTube's when the plan has none. The local copy is removed once mtvarr's file is confirmed on the share and the index is saved.
+
+When an upload fails, or makes no progress for two minutes, the row still renders from the local copy and the next `fetch` tries again. Links that are not YouTube videos stay in the folder.
+
+powerhour never deletes, moves or renames a file in mtvarr's library. `powerhour doctor` checks the address, the key and the mount.
+
 ## Tool Requirements
 
 ```yaml

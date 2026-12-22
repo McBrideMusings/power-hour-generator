@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"powerhour/internal/config"
+	"powerhour/internal/library"
 	"powerhour/internal/paths"
 	"powerhour/internal/tools"
 	"powerhour/pkg/csvplan"
@@ -48,12 +49,14 @@ type Service struct {
 	ytDLPSourceAddr  string
 	logOutput        io.Writer
 	filenameTemplate string
+	config           config.Config
 }
 
 type ResolveOptions struct {
 	Force      bool
 	Reprobe    bool
 	NoDownload bool
+	Collection string // names the collection whose library holds the video; empty uses the folder
 }
 
 type ResolveStatus string
@@ -72,6 +75,14 @@ type ResolveResult struct {
 	Updated    bool
 	ID         string
 	Identifier string
+	// Warning is set when the row is usable but its library could not be
+	// reached or updated; the next fetch tries again.
+	Warning string
+	// Pending is set when the row is usable from a local copy while the
+	// library holds a possible match nobody has ruled on.
+	Pending *library.MatchError
+
+	local Entry // powerhour's own copy, once a managed library has the video
 }
 
 type sourceInfo struct {
@@ -91,6 +102,11 @@ type sourceInfo struct {
 	Channel     string
 	UploadDate  string
 	Description string
+	Duration    float64
+
+	// queryErr is why yt-dlp could not describe the video. A library may
+	// still hold a video that is gone from its site.
+	queryErr error
 }
 
 // LocalSourceMissingError is returned when a local file reference doesn't exist.
@@ -183,6 +199,7 @@ func NewServiceWithStatus(ctx context.Context, pp paths.ProjectPaths, logger Log
 		ytDLPProxy:       ytProxy,
 		ytDLPSourceAddr:  ytSourceAddr,
 		filenameTemplate: cfg.DownloadFilenameTemplate(),
+		config:           cfg,
 	}
 	return svc, nil
 }
@@ -240,7 +257,6 @@ func (s *Service) Resolve(ctx context.Context, idx *Index, row csvplan.Row, opts
 		return ResolveResult{}, err
 	}
 	key := HashIdentifier(src.Identifier)
-	names := s.buildFilenameParts(row, src, key)
 
 	var (
 		linkKeyBefore string
@@ -290,7 +306,7 @@ func (s *Service) Resolve(ctx context.Context, idx *Index, row csvplan.Row, opts
 		}
 		normalized := NormalizeMetadata(LoadNormalizationConfig(), NormalizationInput{
 			Title:    entry.Title,
-			Artist:   src.Artist,
+			Artist:   firstNonEmpty(src.Artist, existing.Artist),
 			Track:    entry.Track,
 			Album:    entry.Album,
 			Uploader: entry.Uploader,
@@ -340,75 +356,27 @@ func (s *Service) Resolve(ctx context.Context, idx *Index, row csvplan.Row, opts
 		cached = true
 	}
 
-	if !cached && ok && !opts.Force && existing.CachedPath != "" && fileExists(existing.CachedPath) {
-		cached = true
-		result.Status = ResolveStatusCached
-		entry.CachedPath = existing.CachedPath
-		entry.SizeBytes = existing.SizeBytes
-		entry.RetrievedAt = existing.RetrievedAt
-		entry.Notes = existing.Notes
-		entry.LastProbeAt = existing.LastProbeAt
-		entry.Probe = existing.Probe
-	}
-
-	// Stale path recovery: if the index has an entry but the file moved (e.g.
-	// project directory was relocated), check the current cache dir for a file
-	// with the same basename before falling through to re-download.
-	if !cached && !opts.Force && ok && existing.CachedPath != "" {
-		if recovered, info := s.recoverStaleEntry(existing.CachedPath); recovered != "" {
-			entry.CachedPath = recovered
-			entry.SizeBytes = info.Size()
-			entry.RetrievedAt = existing.RetrievedAt
-			entry.LastProbeAt = existing.LastProbeAt
-			entry.Probe = existing.Probe
-			entry.Notes = appendUnique(existing.Notes, "recovered stale cached_path")
-			result.Status = ResolveStatusCached
-			result.Updated = true
-			cached = true
+	if !cached {
+		lib, err := s.libraryFor(opts.Collection, src)
+		if err != nil {
+			return ResolveResult{}, err
 		}
-	}
-
-	if !cached && !opts.Force {
-		if expectedBase, err := s.ExpectedFilenameBase(row, entry); err == nil {
-			if matchPath, matchInfo := s.locateCachedFile(expectedBase); matchPath != "" {
-				entry.CachedPath = matchPath
-				entry.SizeBytes = matchInfo.Size()
-				entry.RetrievedAt = now
-				entry.Notes = appendUnique(entry.Notes, "matched existing cache file")
-				result.Status = ResolveStatusMatched
-				result.Updated = true
-				cached = true
-			}
+		done, err := s.resolveFromLibrary(ctx, idx, row, src, lib, opts, existing, &entry, &result)
+		if err != nil {
+			return ResolveResult{}, err
 		}
-	}
-
-	if !cached && opts.NoDownload {
-		result.Status = ResolveStatusMissing
-		if src.Type == SourceTypeURL {
+		if done {
+			cached = result.Status != ResolveStatusDownloaded
+		} else {
+			result.Status = ResolveStatusMissing
 			idx.SetLink(row.Link, src.Identifier)
 			if !linkKnown || linkKeyBefore != src.Identifier {
 				result.Updated = true
 			}
-		}
-		if entry.Identifier != "" {
 			idx.DeleteEntry(entry.Identifier)
+			result.Entry = entry
+			return result, nil
 		}
-		result.Entry = entry
-		return result, nil
-	}
-
-	if !cached {
-		fetchRes, fetchErr := s.fetchURL(ctx, row, names.Remote, src)
-		if fetchErr != nil {
-			return ResolveResult{}, fetchErr
-		}
-		entry.CachedPath = fetchRes.Path
-		entry.SizeBytes = fetchRes.SizeBytes
-		entry.ETag = fetchRes.ETag
-		entry.RetrievedAt = now
-		entry.Notes = fetchRes.Notes
-		result.Status = ResolveStatusDownloaded
-		result.Updated = true
 	}
 
 	needProbe := entry.CachedPath != "" && (!cached || opts.Reprobe || entry.Probe == nil)
@@ -430,6 +398,9 @@ func (s *Service) Resolve(ctx context.Context, idx *Index, row csvplan.Row, opts
 
 	if strings.TrimSpace(entry.CachedPath) != "" {
 		idx.SetEntry(entry)
+		if entry.Library != "" {
+			s.supersede(idx, result.local, entry.CachedPath)
+		}
 	} else {
 		idx.DeleteEntry(entry.Identifier)
 	}
@@ -548,20 +519,26 @@ func (s *Service) resolveSource(ctx context.Context, idx *Index, row csvplan.Row
 }
 
 func (s *Service) resolveRemoteSource(ctx context.Context, idx *Index, link string, force bool) (sourceInfo, error) {
-	if idx != nil && !force {
-		if existing, ok := idx.LookupLink(link); ok && strings.TrimSpace(existing) != "" {
-			extractor, id := splitCanonicalIdentifier(existing)
-			return sourceInfo{
-				Identifier: existing,
-				ID:         id,
-				Extractor:  extractor,
-			}, nil
+	var known sourceInfo
+	if existing, ok := idx.LookupLink(link); ok && strings.TrimSpace(existing) != "" && !force {
+		known.Identifier = existing
+		known.Extractor, known.ID = splitCanonicalIdentifier(existing)
+		if _, ok := idx.GetByIdentifier(existing); ok {
+			return known, nil
 		}
+		// The link is known but its title and artist are not; ask for them.
 	}
 
 	info, err := s.queryRemoteID(ctx, link)
 	if err != nil {
-		return sourceInfo{}, err
+		if known.Identifier != "" {
+			return known, nil
+		}
+		id := ExtractYouTubeID(link)
+		if id == "" {
+			return sourceInfo{}, err
+		}
+		return sourceInfo{Identifier: CanonicalRemoteIdentifier(link, "youtube", id), ID: id, Extractor: "youtube", queryErr: err}, nil
 	}
 
 	identifier := CanonicalRemoteIdentifier(link, info.Extractor, info.ID)
@@ -577,10 +554,12 @@ func (s *Service) resolveRemoteSource(ctx context.Context, idx *Index, link stri
 		Channel:     info.Channel,
 		UploadDate:  info.UploadDate,
 		Description: info.Description,
+		Duration:    info.Duration,
 	}, nil
 }
 
 type remoteIDInfo struct {
+	Duration    float64
 	ID          string
 	Extractor   string
 	Title       string
@@ -635,17 +614,18 @@ func (s *Service) queryRemoteID(ctx context.Context, link string) (remoteIDInfo,
 	}
 
 	var payload struct {
-		ID           string `json:"id"`
-		Extractor    string `json:"extractor_key"`
-		ExtractorAlt string `json:"extractor"`
-		Title        string `json:"title"`
-		Artist       string `json:"artist"`
-		Track        string `json:"track"`
-		Album        string `json:"album"`
-		Uploader     string `json:"uploader"`
-		Channel      string `json:"channel"`
-		UploadDate   string `json:"upload_date"`
-		Description  string `json:"description"`
+		ID           string  `json:"id"`
+		Extractor    string  `json:"extractor_key"`
+		ExtractorAlt string  `json:"extractor"`
+		Title        string  `json:"title"`
+		Artist       string  `json:"artist"`
+		Track        string  `json:"track"`
+		Album        string  `json:"album"`
+		Uploader     string  `json:"uploader"`
+		Channel      string  `json:"channel"`
+		UploadDate   string  `json:"upload_date"`
+		Description  string  `json:"description"`
+		Duration     float64 `json:"duration"`
 	}
 
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -684,6 +664,7 @@ func (s *Service) queryRemoteID(ctx context.Context, link string) (remoteIDInfo,
 		Channel:     strings.TrimSpace(payload.Channel),
 		UploadDate:  strings.TrimSpace(payload.UploadDate),
 		Description: desc,
+		Duration:    payload.Duration,
 	}, nil
 }
 
@@ -800,64 +781,117 @@ func hasMetadataChanged(existing, updated Entry) bool {
 	return false
 }
 
-func (s *Service) locateCachedFile(base string) (string, os.FileInfo) {
-	base = strings.TrimSpace(base)
-	if base == "" || s == nil {
-		return "", nil
-	}
-	for _, dir := range s.candidateCacheDirs() {
-		exact := filepath.Join(dir, base)
-		if info, err := os.Stat(exact); err == nil && info.Mode().IsRegular() {
-			return exact, info
-		}
+// resolveFromLibrary points entry at a file for a URL source: the indexed
+// file, the library's, or a new download. It reports false when there is none
+// and downloading is off.
+func (s *Service) resolveFromLibrary(ctx context.Context, idx *Index, row csvplan.Row, src sourceInfo, lib library.Library, opts ResolveOptions, existing Entry, entry *Entry, result *ResolveResult) (bool, error) {
+	now := entry.LastUsedAt
+	req := s.libraryRequest(row, src, *entry, existing)
+	settled := !lib.Managed() || existing.Library == lib.Name()
 
-		pattern := filepath.Join(dir, base+".*")
-		matches, err := filepath.Glob(pattern)
+	local := existing.CachedPath != "" && !opts.Force && fileExists(existing.CachedPath)
+	if local && settled {
+		result.Status = ResolveStatusCached
+		return true, nil
+	}
+
+	// A managed library is asked even under Force: it owns its file, so
+	// powerhour cannot replace it with a new download.
+	if lib.Managed() || !opts.Force {
+		found, ok, err := lib.Find(ctx, req)
+		switch {
+		case err != nil && !local:
+			return false, err
+		case err != nil:
+			result.Status = ResolveStatusCached
+			result.Warning = err.Error()
+			return true, nil
+		case ok:
+			entry.CachedPath = found.Path
+			entry.SizeBytes = found.SizeBytes
+			entry.Library = ""
+			result.Status = ResolveStatusMatched
+			result.Updated = true
+			if lib.Managed() {
+				entry.Library = lib.Name()
+				result.local = existing
+			}
+			switch {
+			case found.Relocated:
+				entry.Notes = appendUnique(existing.Notes, "recovered stale cached_path")
+				result.Status = ResolveStatusCached
+			case lib.Managed() && existing.Library == lib.Name():
+				result.Status = ResolveStatusCached
+			default:
+				entry.RetrievedAt = now
+				entry.Probe = nil
+				entry.Notes = appendUnique(entry.Notes, "matched existing file in "+lib.Name())
+			}
+			return true, nil
+		}
+	}
+
+	if lib.Managed() {
+		pending, err := undecidedMatch(ctx, idx, lib, req)
+		switch {
+		case err != nil && !local:
+			return false, err
+		case err != nil:
+			result.Status = ResolveStatusCached
+			result.Warning = err.Error()
+			return true, nil
+		case pending != nil && !local:
+			return false, pending
+		case pending != nil:
+			result.Status = ResolveStatusCached
+			result.Pending = pending
+			return true, nil
+		}
+		if !local && !opts.Force {
+			// A download that never reached the library is still in the folder.
+			if left, ok, err := library.NewFolder(s.Paths.CacheDir).Find(ctx, req); err != nil {
+				return false, err
+			} else if ok {
+				entry.CachedPath, entry.SizeBytes, entry.Library = left.Path, left.SizeBytes, ""
+				entry.RetrievedAt, entry.Probe = now, nil
+				result.Updated = true
+				local = true
+			}
+		}
+	}
+
+	if local {
+		result.Status = ResolveStatusCached
+	} else {
+		if src.queryErr != nil {
+			return false, src.queryErr
+		}
+		if opts.NoDownload {
+			return false, nil
+		}
+		names := s.buildFilenameParts(row, src, entry.Key)
+		fetched, err := s.fetchURL(ctx, row, names.Remote, src)
 		if err != nil {
-			continue
+			return false, err
 		}
-		for _, match := range matches {
-			info, err := os.Stat(match)
-			if err != nil {
-				continue
-			}
-			if info.Mode().IsRegular() {
-				return match, info
-			}
-		}
+		entry.CachedPath = fetched.Path
+		entry.SizeBytes = fetched.SizeBytes
+		entry.ETag = fetched.ETag
+		entry.RetrievedAt = now
+		entry.Notes = fetched.Notes
+		entry.Library = ""
+		result.Status = ResolveStatusDownloaded
+		result.Updated = true
 	}
-	return "", nil
-}
 
-// recoverStaleEntry checks the current cache directory for a file matching the
-// basename of a stale cached_path. This handles cases where the project was
-// moved or the cache directory changed.
-func (s *Service) recoverStaleEntry(stalePath string) (string, os.FileInfo) {
-	if s == nil || stalePath == "" {
-		return "", nil
-	}
-	base := filepath.Base(stalePath)
-	for _, dir := range s.candidateCacheDirs() {
-		candidate := filepath.Join(dir, base)
-		if candidate == stalePath {
-			continue // same path, already failed
+	if lib.Managed() && !opts.NoDownload {
+		result.local = *entry
+		if err := s.storeInLibrary(ctx, lib, req, entry); err != nil {
+			result.Warning = err.Error()
 		}
-		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
-			return candidate, info
-		}
+		result.Updated = true
 	}
-	return "", nil
-}
-
-func (s *Service) candidateCacheDirs() []string {
-	if s == nil {
-		return nil
-	}
-	dir := strings.TrimSpace(s.Paths.CacheDir)
-	if dir == "" {
-		return nil
-	}
-	return []string{dir}
+	return true, nil
 }
 
 func looksLikeURL(value string) bool {

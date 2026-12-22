@@ -768,3 +768,31 @@ func TestExtractBraceTokens(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateCollectionLibrary(t *testing.T) {
+	mtvarr := &MtvarrConfig{URL: "http://mtvarr.test", Mount: "/mnt/videos"}
+	tests := []struct {
+		name    string
+		library string
+		mtvarr  *MtvarrConfig
+		errors  int
+	}{
+		{"default", "", nil, 0},
+		{"folder", "folder", nil, 0},
+		{"mtvarr", "mtvarr", mtvarr, 0},
+		{"mtvarr without settings", "mtvarr", nil, 1},
+		{"mtvarr without a mount", "mtvarr", &MtvarrConfig{URL: "http://mtvarr.test"}, 1},
+		{"unknown", "plex", mtvarr, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := Config{
+				Library:     LibraryConfig{Mtvarr: tt.mtvarr},
+				Collections: map[string]CollectionConfig{"songs": {Library: tt.library}},
+			}
+			if got := cfg.validateCollectionLibrary(); len(got) != tt.errors {
+				t.Fatalf("results = %+v, want %d", got, tt.errors)
+			}
+		})
+	}
+}

@@ -222,6 +222,7 @@ type fetchRowResult struct {
 	MediaID    string `json:"media_id"`
 	SizeBytes  int64  `json:"size_bytes"`
 	Probed     bool   `json:"probed"`
+	Warning    string `json:"warning,omitempty"`
 	Error      string `json:"error,omitempty"`
 }
 

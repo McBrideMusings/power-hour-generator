@@ -46,7 +46,8 @@ func (e MissingCachedSourceError) Is(target error) bool {
 // ResolveEntryForRow looks up the cache entry backing a plan row, whether the
 // row's link is a remote URL or a local file path. It returns (entry, false,
 // nil) when the row is understood but not yet cached — the caller decides
-// whether that's fetchable.
+// whether that's fetchable. The entry is filled in when the index names a file
+// that is gone.
 func ResolveEntryForRow(pp paths.ProjectPaths, idx *cache.Index, row csvplan.Row) (cache.Entry, bool, error) {
 	if idx == nil {
 		return cache.Entry{}, false, fmt.Errorf("row %03d %q: cache index is nil", row.Index, row.Title)
@@ -65,6 +66,10 @@ func ResolveEntryForRow(pp paths.ProjectPaths, idx *cache.Index, row csvplan.Row
 		entry, ok := idx.GetByIdentifier(key)
 		if !ok || strings.TrimSpace(entry.CachedPath) == "" {
 			return cache.Entry{}, false, nil
+		}
+		// A library may move its file, so an indexed path is only a claim.
+		if _, err := os.Stat(entry.CachedPath); err != nil {
+			return entry, false, nil
 		}
 		return entry, true, nil
 	}
@@ -230,6 +235,7 @@ type CollectionJobResult struct {
 	Segments []render.Segment
 	Actions  []state.SegmentAction
 	State    *state.RenderState
+	Warnings []string // rows that rendered while their library could not be updated
 }
 
 // RunCollectionJob performs the full render pipeline for a set of collection
@@ -261,6 +267,7 @@ func RunCollectionJob(ctx context.Context, p CollectionJobParams) (CollectionJob
 		shouldRender[i] = true
 	}
 
+	var warnings []string
 	// Identify missing sources that can be auto-fetched (URLs only).
 	var missingIndices []int
 	for i, res := range preflight {
@@ -294,12 +301,20 @@ func RunCollectionJob(ctx context.Context, p CollectionJobParams) (CollectionJob
 				p.Reporter.Fetching(cc)
 			}
 
-			result, fetchErr := p.CacheService.Resolve(ctx, p.Index, row, cache.ResolveOptions{})
+			result, fetchErr := p.CacheService.Resolve(ctx, p.Index, row, cache.ResolveOptions{Collection: cc.CollectionName})
 			if fetchErr != nil {
+				preflight[i] = preflightResult(cc.Clip, MissingCachedSourceError{Msg: fetchErr.Error()})
+				preflight[i].OutputPath = segments[i].OutputPath
 				if p.Reporter != nil {
 					p.Reporter.FetchError(cc, fetchErr)
 				}
 				continue
+			}
+			if result.Warning != "" {
+				warnings = append(warnings, fmt.Sprintf("%s %03d - %s", cc.CollectionName, row.Index, result.Warning))
+			}
+			if result.Pending != nil {
+				warnings = append(warnings, fmt.Sprintf("%s %03d - %s", cc.CollectionName, row.Index, result.Pending))
 			}
 			if result.Updated {
 				if err := cache.Save(p.Paths, p.Index); err != nil {
@@ -387,6 +402,7 @@ func RunCollectionJob(ctx context.Context, p CollectionJobParams) (CollectionJob
 
 	if p.DryRun {
 		return CollectionJobResult{
+			Warnings: warnings,
 			Segments: segments,
 			Actions:  actions,
 			State:    rs,
@@ -453,6 +469,7 @@ func RunCollectionJob(ctx context.Context, p CollectionJobParams) (CollectionJob
 	}
 
 	return CollectionJobResult{
+		Warnings: warnings,
 		Results:  fullResults,
 		Segments: segments,
 		Actions:  actions,

@@ -1,5 +1,7 @@
 package dashboard
 
+import "powerhour/internal/config"
+
 // renderFooter returns the context-sensitive hotkey reference line.
 func renderFooter(m Model) string {
 	if m.job.active {
@@ -38,7 +40,11 @@ func renderFooter(m Model) string {
 		if m.vlcAvailable() {
 			altV = footerStyle.Render("  ⌥v uncut")
 		}
-		return footerStyle.Render("←/→ views  ↑/↓ move  J/K reorder  a add  d dup  x del  u refresh  f/F fetch/all") + vlc + altV + footerStyle.Render("  e/E edit/ext  r/R render/all  o open  ? help  q/Esc quit")
+		match := ""
+		if cv := m.activeView - 1; cv >= 0 && cv < len(m.collectionViews) && m.collectionViews[cv].collCfg.Config.LibraryName() != config.LibraryFolder {
+			match = "  m match"
+		}
+		return footerStyle.Render("←/→ views  ↑/↓ move  J/K reorder  a add  d dup  x del  u refresh  f/F fetch/all"+match) + vlc + altV + footerStyle.Render("  e/E edit/ext  r/R render/all  o open  ? help  q/Esc quit")
 	case "cache":
 		return footerStyle.Render("←/→ views  ↑/↓ move  f filter  e edit  x del  D doctor  u refresh") + vlc + footerStyle.Render("  o open  ? help  q/Esc quit")
 	case "tools":

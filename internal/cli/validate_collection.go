@@ -130,14 +130,14 @@ func validateCollectionRow(pp paths.ProjectPaths, idx *cache.Index, collClip pro
 	result.ExpectedID = expectedID
 
 	// Resolve cache entry
-	entry, hasEntry, err := job.ResolveEntryForRow(pp, idx, row)
+	entry, _, err := job.ResolveEntryForRow(pp, idx, row)
 	if err != nil {
 		result.Status = "error"
 		result.Error = err.Error()
 		return result
 	}
 
-	if !hasEntry || strings.TrimSpace(entry.CachedPath) == "" {
+	if strings.TrimSpace(entry.CachedPath) == "" {
 		result.Status = "missing"
 		result.ExpectedFile = expectedID
 		return result

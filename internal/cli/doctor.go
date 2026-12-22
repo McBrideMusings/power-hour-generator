@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -11,6 +13,7 @@ import (
 
 	"powerhour/internal/cache"
 	"powerhour/internal/config"
+	"powerhour/internal/library"
 	"powerhour/internal/logx"
 	"powerhour/internal/paths"
 	"powerhour/internal/playback"
@@ -70,6 +73,10 @@ func runDoctor(cmd *cobra.Command, _ []string) error {
 
 	pp = paths.ApplyConfig(pp, cfg)
 	pp = paths.ApplyLibrary(pp, cfg.LibraryShared(), cfg.LibraryPath())
+
+	if check, ok := checkMtvarr(cmd.Context(), cfg); ok {
+		checks = append(checks, check)
+	}
 
 	// Sources + Segments checks require collections
 	if len(cfg.Collections) > 0 {
@@ -193,6 +200,25 @@ func checkConfig(pp paths.ProjectPaths, cfg config.Config, cfgErr error) healthC
 		return healthCheck{Name: "Config", Status: "warning", Summary: fmt.Sprintf("%s; %d warnings", summary, warnings)}
 	}
 	return healthCheck{Name: "Config", Status: "ok", Summary: summary}
+}
+
+// checkMtvarr reports on the mtvarr library when a collection uses it.
+func checkMtvarr(ctx context.Context, cfg config.Config) (healthCheck, bool) {
+	used := false
+	for _, coll := range cfg.Collections {
+		used = used || coll.LibraryName() == config.LibraryMtvarr
+	}
+	if !used {
+		return healthCheck{}, false
+	}
+	lib, err := library.NewMtvarr(cfg.Library.Mtvarr, os.Getenv(library.MtvarrKeyEnv))
+	if err == nil {
+		err = lib.Check(ctx)
+	}
+	if err != nil {
+		return healthCheck{Name: "Library", Status: "error", Summary: err.Error()}, true
+	}
+	return healthCheck{Name: "Library", Status: "ok", Summary: "mtvarr answers and its share is mounted"}, true
 }
 
 func checkSources(pp paths.ProjectPaths, collections map[string]project.Collection) healthCheck {

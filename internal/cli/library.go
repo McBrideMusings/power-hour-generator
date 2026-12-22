@@ -31,6 +31,7 @@ func newLibraryCmd() *cobra.Command {
 		newLibraryVerifyCmd(),
 		newLibraryPruneCmd(),
 		newLibraryImportCmd(),
+		newLibraryMatchCmd(),
 	)
 
 	return cmd
