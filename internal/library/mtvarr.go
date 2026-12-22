@@ -167,7 +167,8 @@ func (m *Mtvarr) Link(ctx context.Context, ref, videoID string) error {
 const mtvarrUnsorted = "other"
 
 // Describe fills in version, kind and year. mtvarr puts the first and last in
-// the file's name, so the video's path can change.
+// the file's name, so the video's path can change. The kind of a video just
+// uploaded is only mtvarr's guess from its name, so the plan's replaces it.
 func (m *Mtvarr) Describe(ctx context.Context, v Video, d Details) (Video, error) {
 	if d == (Details{}) {
 		return v, nil
@@ -181,7 +182,7 @@ func (m *Mtvarr) Describe(ctx context.Context, v Video, d Details) (Video, error
 	if d.Version != "" && held.Version == nil {
 		changes["version"] = d.Version
 	}
-	if d.Kind != "" && d.Kind != held.Kind && held.Kind == mtvarrUnsorted {
+	if d.Kind != "" && d.Kind != held.Kind && (v.New || held.Kind == mtvarrUnsorted) {
 		changes["kind"] = d.Kind
 	}
 	if d.Year != 0 && held.Year == nil {
@@ -264,6 +265,7 @@ func (m *Mtvarr) Add(ctx context.Context, path string, req Request) (Video, erro
 		return Video{}, fmt.Errorf("uploaded to mtvarr, but %s is %d bytes and the download is %d", video.Path, stored.Size(), info.Size())
 	}
 	video.SizeBytes = stored.Size()
+	video.New = true
 	return video, nil
 }
 

@@ -185,6 +185,9 @@ func (f *fakeMtvarr) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		v := f.add(q.Get("youtube_id"), q.Get("artist"), q.Get("title"), q.Get("artist")+"/"+q.Get("title")+"."+q.Get("ext"), string(body))
 		v.version = q.Get("version")
+		if v.version == "Audio" { // mtvarr guesses the kind from the name
+			v.kind = "official audio"
+		}
 		w.WriteHeader(201)
 		_ = json.NewEncoder(w).Encode(v.json())
 	default:
@@ -565,6 +568,15 @@ func TestUploadCarriesThePlansDetails(t *testing.T) {
 	}
 	if res.Warning != "" || !fileExists(res.Entry.CachedPath) || !strings.Contains(res.Entry.CachedPath, "1998") {
 		t.Fatalf("the index does not follow the renamed file: %+v", res)
+	}
+}
+
+func TestThePlansKindReplacesMtvarrsGuess(t *testing.T) {
+	f := newLibFixture(t)
+	f.row.CustomFields = map[string]string{"version": "Audio", "kind": "fan-made"}
+	f.resolve(t, songs)
+	if v := f.server.videos[0]; v.kind != "fan-made" {
+		t.Fatalf("kind = %q", v.kind)
 	}
 }
 

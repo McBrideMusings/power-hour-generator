@@ -46,6 +46,7 @@ type Video struct {
 	SizeBytes int64   `json:"size_bytes,omitempty"`
 	Duration  float64 `json:"duration_seconds,omitempty"`
 	Relocated bool    `json:"-"` // the same file as Request.PriorPath, at a new path
+	New       bool    `json:"-"` // Add just created it, so nobody has categorized it yet
 }
 
 // Library stores downloaded videos. Folder and Mtvarr implement it.
