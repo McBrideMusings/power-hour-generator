@@ -193,9 +193,11 @@ func runLibraryImport(cmd *cobra.Command, _ []string) error {
 
 	// Move orphaned files (in cache dir but not in any index entry)
 	indexedBasenames := make(map[string]bool)
-	for _, entry := range libIdx.Entries {
-		if p := strings.TrimSpace(entry.CachedPath); p != "" {
-			indexedBasenames[filepath.Base(p)] = true
+	for _, idx := range []*cache.Index{libIdx, localIdx} {
+		for _, entry := range idx.Entries {
+			if p := strings.TrimSpace(entry.CachedPath); p != "" {
+				indexedBasenames[filepath.Base(p)] = true
+			}
 		}
 	}
 	if dirEntries, err := os.ReadDir(localCacheDir); err == nil {

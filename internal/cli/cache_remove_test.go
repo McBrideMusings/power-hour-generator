@@ -17,7 +17,9 @@ func setUpCacheRemoveProject(t *testing.T, idx *cache.Index, optionalDir ...stri
 	} else {
 		dir = t.TempDir()
 	}
-	indexPath = filepath.Join(dir, ".powerhour", "index.json")
+	libDir := t.TempDir()
+	t.Setenv("POWERHOUR_LIBRARY", libDir)
+	indexPath = filepath.Join(libDir, "index.json")
 	if err := cache.SaveToPath(indexPath, idx); err != nil {
 		t.Fatalf("SaveToPath: %v", err)
 	}

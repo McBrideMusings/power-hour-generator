@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -3251,7 +3252,10 @@ func runDashboardFetchJob(pp paths.ProjectPaths, collName string, cvIdx int, row
 			return
 		}
 		if result.Updated {
-			if saveErr := cache.Save(pp, idx); saveErr != nil {
+			saveErr := cache.Save(pp, idx)
+			if errors.Is(saveErr, cache.ErrLocalCopyKept) {
+				result.Warning = saveErr.Error()
+			} else if saveErr != nil {
 				events <- jobRowStatusEvent{collectionIdx: cvIdx, rowIndex: row.Index, status: "note:ERROR - " + strings.TrimSpace(saveErr.Error())}
 				events <- jobCompletedEvent{label: "Fetch", err: saveErr}
 				return

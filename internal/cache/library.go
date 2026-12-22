@@ -60,6 +60,16 @@ func (s *Service) libraryFor(collection string, src sourceInfo) (library.Library
 	return library.Open(s.config, collection, s.Paths.CacheDir)
 }
 
+// withVideoID makes a download's name unique to its video whatever the
+// template leaves out: the name is how an upload that failed is found again.
+func withVideoID(base, id string) string {
+	id = SanitizeSegment(id)
+	if id == "" || strings.Contains(base, id) {
+		return base
+	}
+	return base + "_" + id
+}
+
 func youTubeIDOf(src sourceInfo) string {
 	if src.Type == SourceTypeURL && strings.EqualFold(src.Extractor, "youtube") {
 		return src.ID
@@ -148,6 +158,10 @@ func (s *Service) supersede(idx *Index, local Entry, stored string) {
 	idx.superseded = append(idx.superseded, supersededCopy{local: local, stored: stored})
 }
 
+// ErrLocalCopyKept reports a save that worked but left a local copy behind.
+// The kept file wastes space and breaks nothing.
+var ErrLocalCopyKept = errors.New("index saved, but a local copy was not removed")
+
 func (idx *Index) removeSuperseded() error {
 	var errs []error
 	for _, c := range idx.superseded {
@@ -155,7 +169,7 @@ func (idx *Index) removeSuperseded() error {
 			continue
 		}
 		if err := c.remove(); err != nil {
-			errs = append(errs, fmt.Errorf("index saved, but the local copy of a video now in %s could not be removed: %w", c.stored, err))
+			errs = append(errs, fmt.Errorf("%w (the video is now at %s): %w", ErrLocalCopyKept, c.stored, err))
 		}
 	}
 	idx.superseded = nil

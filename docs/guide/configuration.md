@@ -89,12 +89,11 @@ See [Templates](/guide/templates) for the full list of available tokens.
 ```yaml
 downloads:
   filename_template: "$INDEX_$ID"
-  global_cache: true
 ```
 
 `filename_template` controls how cached source files are named. See [Templates](/guide/templates) for available tokens.
 
-`global_cache` enables a shared cache at `~/.powerhour/cache/` so multiple projects can reuse the same downloaded media. Defaults to `true`. Set to `false` to keep downloads in the project-local `cache/` directory. Use `powerhour library import` to move existing local cache files into the library.
+Downloads go to a shared folder at `~/.powerhour/library/`, so projects reuse each other's videos. Set `library.path` to move it, or `library.mode: local` to keep downloads in the project's own `cache/` directory. `powerhour library import` moves a project's existing downloads into the shared folder.
 
 ## Libraries
 
@@ -252,7 +251,6 @@ files:
   cookies: cookies.txt
 downloads:
   filename_template: "$INDEX_$ID"
-  global_cache: true
 timeline:
   sequence:
     - collection: songs

@@ -317,7 +317,10 @@ func RunCollectionJob(ctx context.Context, p CollectionJobParams) (CollectionJob
 				warnings = append(warnings, fmt.Sprintf("%s %03d - %s", cc.CollectionName, row.Index, result.Pending))
 			}
 			if result.Updated {
-				if err := cache.Save(p.Paths, p.Index); err != nil {
+				err := cache.Save(p.Paths, p.Index)
+				if errors.Is(err, cache.ErrLocalCopyKept) {
+					warnings = append(warnings, fmt.Sprintf("%s %03d - %v", cc.CollectionName, row.Index, err))
+				} else if err != nil {
 					return CollectionJobResult{}, fmt.Errorf("save cache index after auto-fetch: %w", err)
 				}
 			}

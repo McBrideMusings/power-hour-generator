@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"powerhour/internal/cache"
+	"powerhour/internal/config"
 	"powerhour/internal/logx"
 	"powerhour/internal/paths"
 )
@@ -47,6 +48,13 @@ func runCacheRemove(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+
+	cfg, err := config.Load(pp.ConfigFile)
+	if err != nil {
+		return err
+	}
+	pp = paths.ApplyConfig(pp, cfg)
+	pp = paths.ApplyLibrary(pp, cfg.LibraryShared(), cfg.LibraryPath())
 
 	idx, err := cache.Load(pp)
 	if err != nil {

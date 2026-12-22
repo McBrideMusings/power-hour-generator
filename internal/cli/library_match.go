@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -199,7 +200,9 @@ func runLibraryMatch(cmd *cobra.Command, _ []string) error {
 			if !same {
 				idx.Decline(r.YouTubeID, c.LibraryID)
 				c.Decision = "declined"
-				if err := cache.Save(pp, idx); err != nil {
+				if err := cache.Save(pp, idx); errors.Is(err, cache.ErrLocalCopyKept) {
+					fmt.Fprintf(cmd.ErrOrStderr(), "warning: %v\n", err)
+				} else if err != nil {
 					return err
 				}
 				continue
@@ -210,7 +213,9 @@ func runLibraryMatch(cmd *cobra.Command, _ []string) error {
 				break
 			}
 			c.Decision = "accepted"
-			if err := cache.Save(pp, idx); err != nil {
+			if err := cache.Save(pp, idx); errors.Is(err, cache.ErrLocalCopyKept) {
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %v\n", err)
+			} else if err != nil {
 				return err
 			}
 			break // one library video per YouTube id

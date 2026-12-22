@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -462,5 +463,46 @@ func TestInterruptedDownloadIsNotUploaded(t *testing.T) {
 				t.Fatalf("stored %q, %v", got, err)
 			}
 		})
+	}
+}
+
+func TestNamesWithoutAnIDStillTellVideosApart(t *testing.T) {
+	f := newLibFixture(t)
+	f.svc.filenameTemplate = "$TITLE"
+	if err := os.MkdirAll(f.svc.Paths.CacheDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(f.svc.Paths.CacheDir, SanitizeSegment(f.row.Title)+".webm")
+	if err := os.WriteFile(other, []byte("another video"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.server.failUpload = true
+	f.resolve(t, songs)
+	f.want(t, 1, 1)
+	if got, _ := os.ReadFile(other); string(got) != "another video" {
+		t.Fatalf("the other video's file now holds %q", got)
+	}
+	f.server.failUpload = false
+	f.idx = newIndex() // the retry finds the download by name
+	f.resolve(t, songs)
+	f.want(t, 1, 2)
+}
+
+func TestAKeptLocalCopyIsNotASaveFailure(t *testing.T) {
+	f := newLibFixture(t)
+	local := f.resolve(t, ResolveOptions{Collection: "memes"}).Entry.CachedPath
+	if _, err := f.svc.Resolve(context.Background(), f.idx, f.row, songs); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(f.svc.Paths.CacheDir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(f.svc.Paths.CacheDir, 0o755) })
+	if err := Save(f.svc.Paths, f.idx); !errors.Is(err, ErrLocalCopyKept) || !fileExists(local) {
+		t.Fatalf("err = %v", err)
+	}
+	saved, err := Load(f.svc.Paths)
+	if err != nil || saved.Entries["youtube:"+testVideoID].Library != "mtvarr" {
+		t.Fatalf("index not saved: %v", err)
 	}
 }

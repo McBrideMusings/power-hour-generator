@@ -787,6 +787,9 @@ func hasMetadataChanged(existing, updated Entry) bool {
 func (s *Service) resolveFromLibrary(ctx context.Context, idx *Index, row csvplan.Row, src sourceInfo, lib library.Library, opts ResolveOptions, existing Entry, entry *Entry, result *ResolveResult) (bool, error) {
 	now := entry.LastUsedAt
 	req := s.libraryRequest(row, src, *entry, existing)
+	if lib.Managed() {
+		req.BaseName = withVideoID(req.BaseName, src.ID)
+	}
 	settled := !lib.Managed() || existing.Library == lib.Name()
 
 	local := existing.CachedPath != "" && !opts.Force && fileExists(existing.CachedPath)
@@ -870,6 +873,9 @@ func (s *Service) resolveFromLibrary(ctx context.Context, idx *Index, row csvpla
 			return false, nil
 		}
 		names := s.buildFilenameParts(row, src, entry.Key)
+		if lib.Managed() {
+			names.Remote = withVideoID(names.Remote, src.ID)
+		}
 		fetched, err := s.fetchURL(ctx, row, names.Remote, src)
 		if err != nil {
 			return false, err

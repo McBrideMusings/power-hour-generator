@@ -99,7 +99,8 @@ func LoadFromPath(indexPath string) (*Index, error) {
 
 // SaveToPath writes an index to the given file path, creating the containing
 // directory if needed. The write is performed atomically. Local copies the index
-// no longer needs are removed afterwards.
+// no longer needs are removed afterwards; an error matching ErrLocalCopyKept
+// means the index was saved but one of them is still there.
 func SaveToPath(indexPath string, idx *Index) error {
 	if err := os.MkdirAll(filepath.Dir(indexPath), 0o755); err != nil {
 		return fmt.Errorf("ensure index dir: %w", err)

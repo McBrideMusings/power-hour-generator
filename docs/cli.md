@@ -369,7 +369,7 @@ In non-TTY environments, the command probes and auto-saves best defaults without
 
 ## Library
 
-The library is a global shared cache of media sources at `~/.powerhour/cache/` (configurable). Multiple projects can import from and contribute to the shared library, reducing redundant downloads and enabling efficient media reuse across power hour projects.
+The library is a global shared cache of media sources at `~/.powerhour/library/` (configurable). Multiple projects can import from and contribute to the shared library, reducing redundant downloads and enabling efficient media reuse across power hour projects.
 
 ### `powerhour library list`
 
