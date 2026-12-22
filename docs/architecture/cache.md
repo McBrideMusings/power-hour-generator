@@ -35,7 +35,7 @@ The cache service resolves sources in two ways:
 - **URL sources** — downloaded via `yt-dlp` into the active cache directory
 - **Local file sources** — copied (or referenced) into the active cache directory
 
-A YouTube row in a collection with `library: mtvarr` goes through that library. `internal/library` defines the `Library` interface (`Find`, `Candidates`, `Link`, `Add`) and its two implementations, `Folder` and `Mtvarr`. `Service.Resolve` picks one from `ResolveOptions.Collection` and works through these in order: the indexed file, `Find`, an undecided same-name candidate (returned as `library.MatchError`), a leftover download, a new download, then `Add`.
+A YouTube row in a collection with `library: mtvarr` goes through that library. `internal/library` defines the `Library` interface (`Find`, `Candidates`, `Link`, `Describe`, `Add`) and its two implementations, `Folder` and `Mtvarr`. `Service.Resolve` picks one from `ResolveOptions.Collection` and works through these in order: the indexed file, `Find`, an undecided same-name candidate (returned as `library.MatchError`), a leftover download, a new download, then `Add`. `Describe` follows `Find` and `Add`, filling in the plan's `version`, `kind` and `year` where the library has none; with `NoDownload` it is skipped, so lookups change nothing.
 
 `Entry.Library` names the library managing a file and is empty when powerhour owns it. Every deletion of an indexed file goes through `cache.RemoveOwnedFile`, which leaves managed files and local originals alone. See [Libraries](/guide/configuration#libraries).
 

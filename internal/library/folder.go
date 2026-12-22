@@ -21,6 +21,9 @@ func NewFolder(dir string) *Folder {
 func (f *Folder) Name() string  { return "folder" }
 func (f *Folder) Managed() bool { return false }
 
+// Describe does nothing: a plain folder keeps no details.
+func (f *Folder) Describe(_ context.Context, v Video, _ Details) (Video, error) { return v, nil }
+
 // Find looks for the file under its previous name, which survives the
 // directory being moved, then under the name a download of it would get.
 func (f *Folder) Find(_ context.Context, req Request) (Video, bool, error) {

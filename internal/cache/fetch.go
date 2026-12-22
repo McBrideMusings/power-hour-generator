@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -74,9 +75,15 @@ func (s *Service) fetchURL(ctx context.Context, row csvplan.Row, baseName string
 
 	args = append(args, src.Raw)
 
+	if s.refused.Load() && ExtractYouTubeID(src.Raw) != "" {
+		return fetchResult{}, ErrRefused
+	}
 	s.logf("yt-dlp row=%d source=%s", row.Index, src.Raw)
-	_, runErr := s.Runner.Run(ctx, s.ytDLP, args, RunOptions{Stdout: logWriter, Stderr: logWriter})
+	res, runErr := s.Runner.Run(ctx, s.ytDLP, args, RunOptions{Stdout: logWriter, Stderr: logWriter})
 	if runErr != nil {
+		if s.noteRefusal(res.Stderr) {
+			return fetchResult{}, ErrRefused
+		}
 		return fetchResult{}, fmt.Errorf("yt-dlp: %w (see %s)", runErr, logPath)
 	}
 
@@ -113,12 +120,28 @@ func (s *Service) fetchURL(ctx context.Context, row csvplan.Row, baseName string
 		return fetchResult{}, fmt.Errorf("stat downloaded file: %w", err)
 	}
 
-	res := fetchResult{
+	fetched := fetchResult{
 		Path:      targetPath,
 		SizeBytes: info.Size(),
 		Notes:     []string{"downloaded via yt-dlp"},
 	}
-	return res, nil
+	return fetched, nil
+}
+
+// ErrRefused reports that YouTube has stopped answering this address, which
+// it does for a while after too many requests.
+var ErrRefused = errors.New("YouTube is refusing requests from this address after too many; fetch again later")
+
+// noteRefusal recognizes a refusal in yt-dlp's error output. After one, the
+// service asks YouTube nothing more, so a long fetch does not send it a
+// request for every remaining row.
+func (s *Service) noteRefusal(stderr []byte) bool {
+	text := string(stderr)
+	if !strings.Contains(text, "[youtube") || (!strings.Contains(text, "not a bot") && !strings.Contains(text, "HTTP Error 429")) {
+		return false
+	}
+	s.refused.Store(true)
+	return true
 }
 
 type proxyLocation struct {

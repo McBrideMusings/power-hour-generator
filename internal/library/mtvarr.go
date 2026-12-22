@@ -59,6 +59,9 @@ type mtvarrVideo struct {
 	ID        int     `json:"id"`
 	Title     string  `json:"title"`
 	YouTubeID *string `json:"youtube_id"`
+	Version   *string `json:"version"`
+	Kind      string  `json:"kind"`
+	Year      *int    `json:"year"`
 	Artist    struct {
 		Name string `json:"name"`
 	} `json:"artist"`
@@ -160,6 +163,54 @@ func (m *Mtvarr) Link(ctx context.Context, ref, videoID string) error {
 	return m.do(ctx, http.MethodPatch, "videos/"+url.PathEscape(ref), nil, strings.NewReader(string(body)), int64(len(body)), "application/json", nil)
 }
 
+// mtvarrUnsorted is the kind mtvarr gives a video nobody has categorized.
+const mtvarrUnsorted = "other"
+
+// Describe fills in version, kind and year. mtvarr puts the first and last in
+// the file's name, so the video's path can change.
+func (m *Mtvarr) Describe(ctx context.Context, v Video, d Details) (Video, error) {
+	if d == (Details{}) {
+		return v, nil
+	}
+	path := "videos/" + url.PathEscape(v.Ref)
+	var held mtvarrVideo
+	if err := m.get(ctx, path, nil, &held); err != nil {
+		return Video{}, err
+	}
+	changes := map[string]any{}
+	if d.Version != "" && held.Version == nil {
+		changes["version"] = d.Version
+	}
+	if d.Kind != "" && d.Kind != held.Kind && held.Kind == mtvarrUnsorted {
+		changes["kind"] = d.Kind
+	}
+	if d.Year != 0 && held.Year == nil {
+		changes["year"] = d.Year
+	}
+	if len(changes) == 0 {
+		return v, nil
+	}
+	body, err := json.Marshal(changes)
+	if err != nil {
+		return Video{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, mtvarrLookupTimeout)
+	defer cancel()
+	var changed mtvarrVideo
+	if err := m.do(ctx, http.MethodPatch, path, nil, strings.NewReader(string(body)), int64(len(body)), "application/json", &changed); err != nil {
+		return Video{}, fmt.Errorf("categorize in mtvarr: %w", err)
+	}
+	if changed.File == nil {
+		return Video{}, fmt.Errorf("mtvarr video %s has no file", v.Ref)
+	}
+	out, err := m.video(changed)
+	if err != nil {
+		return Video{}, err
+	}
+	out.SizeBytes = v.SizeBytes
+	return out, nil
+}
+
 // Add uploads the download. mtvarr names and files it.
 func (m *Mtvarr) Add(ctx context.Context, path string, req Request) (Video, error) {
 	name, ok := firstComplete(req.Names)
@@ -178,6 +229,10 @@ func (m *Mtvarr) Add(ctx context.Context, path string, req Request) (Video, erro
 	q := url.Values{
 		"youtube_id": {req.VideoID}, "artist": {name.Artist}, "title": {name.Title},
 		"ext": {strings.TrimPrefix(filepath.Ext(path), ".")},
+	}
+	// Two cuts of one song share a file name unless the version is known here.
+	if req.Details.Version != "" {
+		q.Set("version", req.Details.Version)
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)

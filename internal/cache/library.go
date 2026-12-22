@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"powerhour/internal/library"
@@ -77,6 +78,20 @@ func youTubeIDOf(src sourceInfo) string {
 	return ""
 }
 
+// planDetails reads the optional version, kind and year columns.
+func planDetails(row csvplan.Row) (library.Details, error) {
+	field := func(name string) string { return strings.TrimSpace(row.CustomFields[name]) }
+	d := library.Details{Version: field("version"), Kind: strings.ToLower(field("kind"))}
+	if raw := field("year"); raw != "" {
+		year, err := strconv.Atoi(raw)
+		if err != nil || year < 1 {
+			return library.Details{}, fmt.Errorf("year %q is not a year", raw)
+		}
+		d.Year = year
+	}
+	return d, nil
+}
+
 func (s *Service) libraryRequest(row csvplan.Row, src sourceInfo, entry, existing Entry) library.Request {
 	req := library.Request{
 		VideoID:   youTubeIDOf(src),
@@ -134,6 +149,11 @@ func (s *Service) AcceptMatch(ctx context.Context, idx *Index, row csvplan.Row, 
 func (s *Service) storeInLibrary(ctx context.Context, lib library.Library, req library.Request, entry *Entry) error {
 	stored, err := lib.Add(ctx, entry.CachedPath, req)
 	if err != nil {
+		return err
+	}
+	// On failure the local copy stays, so the next fetch finds the video and
+	// describes it then.
+	if stored, err = lib.Describe(ctx, stored, req.Details); err != nil {
 		return err
 	}
 	entry.CachedPath = stored.Path

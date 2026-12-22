@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"powerhour/internal/config"
@@ -50,6 +51,7 @@ type Service struct {
 	logOutput        io.Writer
 	filenameTemplate string
 	config           config.Config
+	refused          atomic.Bool // YouTube stopped answering; see ErrRefused
 }
 
 type ResolveOptions struct {
@@ -600,8 +602,14 @@ func (s *Service) queryRemoteID(ctx context.Context, link string) (remoteIDInfo,
 
 	args = append(args, link)
 
+	if s.refused.Load() && ExtractYouTubeID(link) != "" {
+		return remoteIDInfo{}, ErrRefused
+	}
 	res, err := s.Runner.Run(ctx, s.ytDLP, args, RunOptions{Dir: s.Paths.Root})
 	if err != nil {
+		if s.noteRefusal(res.Stderr) {
+			return remoteIDInfo{}, ErrRefused
+		}
 		if stderr := bytes.TrimSpace(res.Stderr); len(stderr) > 0 {
 			return remoteIDInfo{}, fmt.Errorf("yt-dlp id probe: %w: %s", err, stderr)
 		}
@@ -798,10 +806,20 @@ func (s *Service) resolveFromLibrary(ctx context.Context, idx *Index, row csvpla
 		return true, nil
 	}
 
+	if lib.Managed() {
+		var err error
+		if req.Details, err = planDetails(row); err != nil {
+			return false, err
+		}
+	}
+
 	// A managed library is asked even under Force: it owns its file, so
 	// powerhour cannot replace it with a new download.
 	if lib.Managed() || !opts.Force {
 		found, ok, err := lib.Find(ctx, req)
+		if err == nil && ok && !opts.NoDownload {
+			found, err = lib.Describe(ctx, found, req.Details)
+		}
 		switch {
 		case err != nil && !local:
 			return false, err

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -106,6 +107,7 @@ func runCollectionFetch(ctx context.Context, cmd *cobra.Command, pp paths.Projec
 
 	outcomes := make([]fetchRowResult, 0, len(collectionRows))
 	counts := fetchCounts{}
+	var refused error // set once YouTube stops answering; fails the command
 
 	fetchWork := func(send func(tea.Msg)) {
 		for _, collRow := range collectionRows {
@@ -123,6 +125,9 @@ func runCollectionFetch(ctx context.Context, cmd *cobra.Command, pp paths.Projec
 			result, err := svc.Resolve(ctx, idx, row, opts)
 			if err != nil {
 				counts.Failed++
+				if errors.Is(err, cache.ErrRefused) {
+					refused = cache.ErrRefused
+				}
 				logger.Printf("fetch collection=%s row %03d failed: %v", collRow.CollectionName, row.Index, err)
 				fmt.Fprintf(cmd.ErrOrStderr(), "fetch collection=%s row %03d failed: %v\n", collRow.CollectionName, row.Index, err)
 				if send != nil {
@@ -213,7 +218,7 @@ func runCollectionFetch(ctx context.Context, cmd *cobra.Command, pp paths.Projec
 	}
 
 	if mode == tui.ModeJSON {
-		return writeFetchJSON(cmd, pp.Root, outcomes, counts)
+		return errors.Join(writeFetchJSON(cmd, pp.Root, outcomes, counts), refused)
 	}
 
 	if mode == tui.ModeTUI {
@@ -229,7 +234,7 @@ func runCollectionFetch(ctx context.Context, cmd *cobra.Command, pp paths.Projec
 	if counts.Failed > 0 {
 		writeFetchFailures(cmd, outcomes)
 	}
-	return nil
+	return refused
 }
 
 func filterCollectionRowsByIndexArgs(rows []project.CollectionPlanRow, args []string) ([]project.CollectionPlanRow, error) {

@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,11 +27,17 @@ type libRunner struct {
 	downloads int
 	gone      bool // the video was removed from YouTube
 	noArtist  bool // YouTube names only the channel
+	refuse    bool // YouTube asks to confirm we are not a bot
+	asked     int
 }
 
 func (r *libRunner) Run(_ context.Context, command string, args []string, _ RunOptions) (RunResult, error) {
 	if filepath.Base(command) == "ffprobe" {
 		return RunResult{Stdout: []byte(`{"format":{"duration":"200.0"},"streams":[]}`)}, nil
+	}
+	r.asked++
+	if r.refuse {
+		return RunResult{Stderr: []byte("ERROR: [youtube] x: Sign in to confirm you’re not a bot.")}, fmt.Errorf("exit status 1")
 	}
 	if r.gone {
 		return RunResult{}, fmt.Errorf("video unavailable")
@@ -64,6 +71,9 @@ type fakeVideo struct {
 	artist  string
 	title   string
 	relPath string
+	version string
+	kind    string
+	year    int
 }
 
 // fakeMtvarr serves the parts of mtvarr's API powerhour uses, over root.
@@ -73,12 +83,13 @@ type fakeMtvarr struct {
 	videos     []*fakeVideo
 	uploads    int
 	failUpload bool
+	failPatch  bool
 	down       bool
 }
 
 func (f *fakeMtvarr) add(yt, artist, title, rel, content string) *fakeVideo {
 	f.t.Helper()
-	v := &fakeVideo{id: len(f.videos) + 1, yt: yt, artist: artist, title: title, relPath: rel}
+	v := &fakeVideo{id: len(f.videos) + 1, yt: yt, artist: artist, title: title, relPath: rel, kind: "other"}
 	f.videos = append(f.videos, v)
 	if content != "" {
 		path := filepath.Join(f.root, rel)
@@ -93,7 +104,13 @@ func (f *fakeMtvarr) add(yt, artist, title, rel, content string) *fakeVideo {
 }
 
 func (v *fakeVideo) json() map[string]any {
-	out := map[string]any{"id": v.id, "title": v.title, "youtube_id": nil, "artist": map[string]any{"name": v.artist}, "file": nil}
+	out := map[string]any{"id": v.id, "title": v.title, "youtube_id": nil, "artist": map[string]any{"name": v.artist}, "file": nil, "kind": v.kind, "version": nil, "year": nil}
+	if v.version != "" {
+		out["version"] = v.version
+	}
+	if v.year != 0 {
+		out["year"] = v.year
+	}
 	if v.yt != "" {
 		out["youtube_id"] = v.yt
 	}
@@ -122,14 +139,37 @@ func (f *fakeMtvarr) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		_ = json.NewEncoder(w).Encode(list)
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/videos/"):
+		for _, v := range f.videos {
+			if fmt.Sprintf("/videos/%d", v.id) == r.URL.Path {
+				_ = json.NewEncoder(w).Encode(v.json())
+				return
+			}
+		}
+		fail(404, "no video")
+	case r.Method == http.MethodPatch && f.failPatch:
+		fail(503, "library is read-only")
 	case r.Method == http.MethodPatch:
 		var body struct {
-			YT string `json:"youtube_id"`
+			YT      string `json:"youtube_id"`
+			Version string `json:"version"`
+			Kind    string `json:"kind"`
+			Year    int    `json:"year"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		for _, v := range f.videos {
 			if fmt.Sprintf("/videos/%d", v.id) == r.URL.Path {
-				v.yt = body.YT
+				v.yt = cmp.Or(body.YT, v.yt)
+				v.version = cmp.Or(body.Version, v.version)
+				v.kind = cmp.Or(body.Kind, v.kind)
+				if body.Year != 0 { // mtvarr puts the year in the file's name
+					v.year = body.Year
+					renamed := fmt.Sprintf("%s.%d.webm", strings.TrimSuffix(v.relPath, ".webm"), body.Year)
+					if err := os.Rename(filepath.Join(f.root, v.relPath), filepath.Join(f.root, renamed)); err != nil {
+						f.t.Error(err)
+					}
+					v.relPath = renamed
+				}
 				_ = json.NewEncoder(w).Encode(v.json())
 				return
 			}
@@ -144,6 +184,7 @@ func (f *fakeMtvarr) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		q := r.URL.Query()
 		v := f.add(q.Get("youtube_id"), q.Get("artist"), q.Get("title"), q.Get("artist")+"/"+q.Get("title")+"."+q.Get("ext"), string(body))
+		v.version = q.Get("version")
 		w.WriteHeader(201)
 		_ = json.NewEncoder(w).Encode(v.json())
 	default:
@@ -504,5 +545,75 @@ func TestAKeptLocalCopyIsNotASaveFailure(t *testing.T) {
 	saved, err := Load(f.svc.Paths)
 	if err != nil || saved.Entries["youtube:"+testVideoID].Library != "mtvarr" {
 		t.Fatalf("index not saved: %v", err)
+	}
+}
+
+func TestUploadCarriesThePlansDetails(t *testing.T) {
+	f := newLibFixture(t)
+	f.row.CustomFields = map[string]string{"version": "Live", "kind": "Live", "year": "1998"}
+	f.server.failPatch = true
+	res := f.resolve(t, songs)
+	if res.Warning == "" || res.Entry.Library != "" || !fileExists(res.Entry.CachedPath) {
+		t.Fatalf("uploaded but not categorized: want a warning and the local copy, got %+v", res)
+	}
+	f.server.failPatch = false
+	res = f.resolve(t, songs)
+	f.want(t, 1, 1)
+	v := f.server.videos[0]
+	if v.version != "Live" || v.kind != "live" || v.year != 1998 {
+		t.Fatalf("categorized as %q, %q, %d", v.version, v.kind, v.year)
+	}
+	if res.Warning != "" || !fileExists(res.Entry.CachedPath) || !strings.Contains(res.Entry.CachedPath, "1998") {
+		t.Fatalf("the index does not follow the renamed file: %+v", res)
+	}
+}
+
+func TestDetailsAlreadyInMtvarrWin(t *testing.T) {
+	f := newLibFixture(t)
+	v := f.server.add(testVideoID, "Will Smith", "Miami", "a.webm", "held")
+	v.version, v.kind, v.year = "Remaster", "official video", 1997
+	f.row.CustomFields = map[string]string{"version": "Live", "kind": "live", "year": "1998"}
+	f.resolve(t, songs)
+	if v.version != "Remaster" || v.kind != "official video" || v.year != 1997 {
+		t.Fatalf("overwritten: %q, %q, %d", v.version, v.kind, v.year)
+	}
+}
+
+func TestLookupWithoutDownloadDescribesNothing(t *testing.T) {
+	f := newLibFixture(t)
+	v := f.server.add(testVideoID, "Will Smith", "Miami", "a.webm", "held")
+	f.row.CustomFields = map[string]string{"kind": "live"}
+	f.resolve(t, ResolveOptions{Collection: "songs", NoDownload: true})
+	if v.kind != "other" {
+		t.Fatalf("a read changed the kind to %q", v.kind)
+	}
+}
+
+func TestBadYearStopsTheRow(t *testing.T) {
+	f := newLibFixture(t)
+	f.row.CustomFields = map[string]string{"year": "late 90s"}
+	if _, err := f.svc.Resolve(context.Background(), f.idx, f.row, songs); err == nil || !strings.Contains(err.Error(), "late 90s") {
+		t.Fatalf("err = %v", err)
+	}
+	f.want(t, 0, 0)
+}
+
+func TestARefusalStopsAskingYouTube(t *testing.T) {
+	f := newLibFixture(t)
+	f.runner.refuse = true
+	for _, id := range []string{testVideoID, "aaaaaaaaaaa", "bbbbbbbbbbb"} {
+		f.row.Link = "https://www.youtube.com/watch?v=" + id
+		if _, err := f.svc.Resolve(context.Background(), f.idx, f.row, songs); !errors.Is(err, ErrRefused) {
+			t.Fatalf("err = %v", err)
+		}
+	}
+	if f.runner.asked != 1 {
+		t.Fatalf("asked YouTube %d times after a refusal", f.runner.asked)
+	}
+	// A video the library holds needs nothing from YouTube.
+	f.server.add("ccccccccccc", "Will Smith", "Miami", "a.webm", "held")
+	f.row.Link = "https://www.youtube.com/watch?v=ccccccccccc"
+	if res := f.resolve(t, songs); res.Entry.Library != "mtvarr" {
+		t.Fatalf("library video not used: %+v", res)
 	}
 }

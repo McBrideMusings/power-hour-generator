@@ -22,6 +22,14 @@ type Request struct {
 	PriorPath string  // where it was last seen, when known
 	BaseName  string  // filename (without extension) a download of it would get
 	Duration  float64 // length in seconds, 0 when unknown
+	Details   Details // how the plan categorizes it
+}
+
+// Details categorize a video in a library that keeps such fields.
+type Details struct {
+	Version string // which cut or performance, e.g. "Live"
+	Kind    string // the library's own category name, e.g. "official video"
+	Year    int    // 0 when unknown
 }
 
 // Name is one artist/title pair.
@@ -54,6 +62,9 @@ type Library interface {
 	Candidates(ctx context.Context, req Request) ([]Video, error)
 	// Link records that the library's video ref is the YouTube video videoID.
 	Link(ctx context.Context, ref, videoID string) error
+	// Describe fills in the details the library's video lacks, never replacing
+	// one it has, and returns the video as it then stands.
+	Describe(ctx context.Context, v Video, d Details) (Video, error)
 	// Add stores the finished download at path and returns where it now is.
 	Add(ctx context.Context, path string, req Request) (Video, error)
 }

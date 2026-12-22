@@ -120,6 +120,10 @@ For a YouTube row in an `mtvarr` collection, `fetch` and `render`:
 2. Stop at that row when mtvarr has a video with the same artist and title but no YouTube id. A different cut would make `start_time` land in the wrong place, so `powerhour library match` shows both lengths and asks once.
 3. Otherwise download the video and upload it to mtvarr, which names and files it. The plan's artist and title are used for the name, and YouTube's when the plan has none. The local copy is removed once mtvarr's file is confirmed on the share and the index is saved.
 
+Three optional plan columns categorize the video in mtvarr: `version` ("Live at Wembley"), `kind` (`official video`, `lyric video`, `official audio`, `live`, `fan-made` or `other`) and `year`. `fetch` fills in what mtvarr lacks and never replaces a value it already has.
+
+To pace a long fetch, put a `yt-dlp.conf` holding `-t sleep` in the project folder and run `fetch` from there. When YouTube refuses the address for too many requests, `fetch` stops asking it, finishes the rows mtvarr already has, and exits with an error; run it again later to continue.
+
 When an upload fails, or makes no progress for two minutes, the row still renders from the local copy and the next `fetch` tries again. Links that are not YouTube videos stay in the folder.
 
 powerhour never deletes, moves or renames a file in mtvarr's library. `powerhour doctor` checks the address, the key and the mount.
