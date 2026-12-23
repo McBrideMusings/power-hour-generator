@@ -30,6 +30,7 @@ func newOrderCmd() *cobra.Command {
 	}
 
 	cmd.AddCommand(newOrderSwapCmd())
+	cmd.AddCommand(newOrderMoveCmd())
 	cmd.AddCommand(newOrderSetCmd())
 	cmd.AddCommand(newOrderLockCmd())
 	cmd.AddCommand(newOrderUnlockCmd())
@@ -45,6 +46,15 @@ func newOrderSwapCmd() *cobra.Command {
 		Short: "Swap the occupants of two playback-order slots",
 		Args:  cobra.ExactArgs(2),
 		RunE:  runOrderSwap,
+	}
+}
+
+func newOrderMoveCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "move <from> <to>",
+		Short: "Move a clip to another playback-order slot, shifting the clips between",
+		Args:  cobra.ExactArgs(2),
+		RunE:  runOrderMove,
 	}
 }
 
@@ -407,6 +417,32 @@ func runOrderSwap(cmd *cobra.Command, args []string) error {
 	glogf("swapped slots %d and %d", a+1, b+1)
 
 	return finalizeOrderMutation(cmd, pp, collections, order, changes, "swap")
+}
+
+func runOrderMove(cmd *cobra.Command, args []string) error {
+	glogf, gcloser := logx.StartCommand("order-move")
+	defer gcloser.Close()
+
+	pp, _, collections, order, changes, err := loadOrderForMutation()
+	if err != nil {
+		return err
+	}
+
+	from, err := parseSlotArg(args[0], len(order.Slots))
+	if err != nil {
+		return err
+	}
+	to, err := parseSlotArg(args[1], len(order.Slots))
+	if err != nil {
+		return err
+	}
+
+	if err := playback.Move(&order, from, to); err != nil {
+		return err
+	}
+	glogf("moved slot %d to %d", from+1, to+1)
+
+	return finalizeOrderMutation(cmd, pp, collections, order, changes, "move")
 }
 
 func runOrderSet(cmd *cobra.Command, args []string) error {

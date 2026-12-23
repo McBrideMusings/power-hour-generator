@@ -56,6 +56,41 @@ func Swap(o *Order, a, b int) error {
 	return nil
 }
 
+// Move takes the occupant of slot from to slot to (0-based indices) and shifts
+// the occupants between them by one, as dragging a clip along a list does. Only
+// slots of the moved clip's own collection take part, so the kind of every slot
+// stays put. A locked slot in between keeps its occupant; from and to
+// themselves may be locked, as in Swap.
+func Move(o *Order, from, to int) error {
+	for _, i := range []int{from, to} {
+		if err := checkIndex(o, i); err != nil {
+			return err
+		}
+		if err := mutableSlot(o, i); err != nil {
+			return err
+		}
+	}
+	coll := o.Slots[from].Collection
+	if other := o.Slots[to].Collection; other != coll {
+		return fmt.Errorf("a clip of %q cannot move to a slot of %q: a clip moves only among its own collection's slots", coll, other)
+	}
+	step := 1
+	if to < from {
+		step = -1
+	}
+	moved, hole := o.Slots[from].RowID, from
+	for i := from; i != to; {
+		i += step
+		if s := o.Slots[i]; s.Collection != coll || (s.Locked && i != to) {
+			continue
+		}
+		o.Slots[hole].RowID = o.Slots[i].RowID
+		hole = i
+	}
+	o.Slots[hole].RowID = moved
+	return nil
+}
+
 // Set assigns a specific row id to a slot (0-based index), leaving
 // Collection and Locked untouched. Whether rowID actually belongs to that
 // collection's pool is the caller's concern — Set is pure index/field work.

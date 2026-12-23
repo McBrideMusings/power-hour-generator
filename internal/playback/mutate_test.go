@@ -2,6 +2,7 @@ package playback
 
 import (
 	"math/rand"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -389,5 +390,53 @@ func TestCycleRejectsFileSlotAndEmptyPool(t *testing.T) {
 	}
 	if err := Cycle(o, 1, config.SelectionOnce, nil, +1); err == nil {
 		t.Fatal("Cycle with an empty pool returned nil, want an error")
+	}
+}
+
+func TestMove(t *testing.T) {
+	song := func(id string, locked bool) Slot { return Slot{Collection: "songs", RowID: id, Locked: locked} }
+	drink := Slot{Collection: "drinks", RowID: "d"}
+	base := []Slot{{File: "intro.mp4"}, song("a", false), drink, song("b", true), drink, song("c", false), song("e", false)}
+
+	tests := []struct {
+		name     string
+		from, to int
+		want     []string // the songs in play order
+		wantErr  bool
+	}{
+		{name: "later, past a locked clip that holds", from: 1, to: 5, want: []string{"c", "b", "a", "e"}},
+		{name: "earlier, past a locked clip that holds", from: 6, to: 1, want: []string{"e", "b", "a", "c"}},
+		{name: "a locked clip itself", from: 3, to: 6, want: []string{"a", "c", "e", "b"}},
+		{name: "onto a locked slot", from: 1, to: 3, want: []string{"b", "a", "c", "e"}},
+		{name: "nowhere", from: 5, to: 5, want: []string{"a", "b", "c", "e"}},
+		{name: "onto a file", from: 1, to: 0, wantErr: true},
+		{name: "onto another collection", from: 1, to: 2, wantErr: true},
+		{name: "past the end", from: 1, to: 7, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			o := Order{Slots: append([]Slot(nil), base...)}
+			if err := Move(&o, tt.from, tt.to); (err != nil) != tt.wantErr {
+				t.Fatalf("Move error = %v, wantErr %v", err, tt.wantErr)
+			}
+			want := tt.want
+			if tt.wantErr {
+				want = []string{"a", "b", "c", "e"}
+			}
+			var got []string
+			for _, s := range o.Slots {
+				if s.Collection == "songs" {
+					got = append(got, s.RowID)
+				}
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("songs = %v, want %v", got, want)
+			}
+			for i := range base {
+				if o.Slots[i].Collection != base[i].Collection || o.Slots[i].File != base[i].File || o.Slots[i].Locked != base[i].Locked {
+					t.Errorf("slot %d changed kind or lock: %+v", i, o.Slots[i])
+				}
+			}
+		})
 	}
 }

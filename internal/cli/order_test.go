@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
 	"powerhour/internal/config"
 	"powerhour/internal/paths"
 	"powerhour/internal/playback"
@@ -397,5 +399,64 @@ func TestParseSlotArg(t *testing.T) {
 	}
 	if _, err := parseSlotArg("nope", 3); err == nil {
 		t.Fatal("expected error for non-numeric slot")
+	}
+}
+
+// TestStatusAndExportFollowAMove moves a song across the intermission with
+// `order move` and asserts both JSON timelines show the stored order, not the
+// config's.
+func TestStatusAndExportFollowAMove(t *testing.T) {
+	setUpOrderTestProject(t)
+	outputJSON = true
+
+	if out, err := runOrderCLI(t, "move", "5", "2"); err != nil {
+		t.Fatalf("order move: %v\noutput: %s", err, out)
+	}
+	if _, err := runOrderCLI(t, "lock", "2"); err != nil {
+		t.Fatalf("order lock: %v", err)
+	}
+
+	type entry struct {
+		Sequence   int    `json:"sequence"`
+		Title      string `json:"title"`
+		SourceFile string `json:"source_file"`
+		StartTime  string `json:"start_time"`
+		Duration   int    `json:"duration"`
+		Locked     bool   `json:"locked"`
+	}
+	run := func(cmd *cobra.Command, args ...string) []entry {
+		t.Helper()
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetArgs(args)
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("%s: %v", cmd.Name(), err)
+		}
+		var payload struct {
+			Timeline []entry `json:"timeline"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+			t.Fatalf("%s: unmarshal: %v\noutput: %s", cmd.Name(), err, out.String())
+		}
+		return payload.Timeline
+	}
+
+	want := []string{"", "Song C", "Song A", "", "Song B", ""}
+	status := run(newStatusCmd())
+	for name, got := range map[string][]entry{"status": status, "export": run(newExportCmd(), "--timeline")} {
+		if len(got) != len(want) {
+			t.Fatalf("%s: %d entries, want %d", name, len(got), len(want))
+		}
+		for i := range want {
+			if got[i].Title != want[i] || got[i].Sequence != i+1 {
+				t.Errorf("%s entry %d = %+v, want title %q", name, i+1, got[i], want[i])
+			}
+		}
+	}
+	if s := status[1]; s.Duration != 30 || s.StartTime != "0:00" || !s.Locked {
+		t.Errorf("status entry 2 = %+v, want 30 s from 0:00, locked", s)
+	}
+	if status[3].SourceFile != "intermission.mp4" {
+		t.Errorf("status entry 4 = %+v, want the intermission file", status[3])
 	}
 }

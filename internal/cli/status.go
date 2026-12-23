@@ -41,6 +41,17 @@ type timelineEntryOutput struct {
 	SourceFile   string `json:"source_file,omitempty"` // set for inline file entries
 	StoredHash   string `json:"stored_hash,omitempty"`
 	ComputedHash string `json:"computed_hash,omitempty"`
+	Locked       bool   `json:"locked"`
+	SourcePath   string `json:"source_path,omitempty"` // the full video on disk, when there is one
+	RowID        string `json:"row_id,omitempty"`      // this and the rest: collection entries only
+	Title        string `json:"title,omitempty"`
+	Artist       string `json:"artist,omitempty"`
+	Name         string `json:"name,omitempty"`
+	Link         string `json:"link,omitempty"`
+	StartTime    string `json:"start_time,omitempty"`
+	Duration     int    `json:"duration,omitempty"`
+	CacheStatus  string `json:"cache_status,omitempty"`
+	RenderStatus string `json:"render_status,omitempty"`
 }
 
 // rowStatus captures per-row cache and render status.
@@ -51,6 +62,8 @@ type rowStatus struct {
 	CacheStatus  string `json:"cache_status"`
 	RenderStatus string `json:"render_status"`
 	RenderReason string `json:"render_reason,omitempty"`
+	SegmentPath  string `json:"segment_path"`
+	SourcePath   string `json:"source_path,omitempty"`
 	StoredHash   string `json:"stored_hash,omitempty"`
 	ComputedHash string `json:"computed_hash,omitempty"`
 }
@@ -132,24 +145,21 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 	hasTimeline := len(cfg.Timeline.Sequence) > 0
 
 	if hasTimeline {
-		resolved, err := project.ResolveTimeline(cfg.Timeline, collections)
+		placements, err := playback.Placements(order, cfg, collections)
 		if err != nil {
 			return fmt.Errorf("resolve timeline: %w", err)
 		}
-		// Build a seqIdx map so inline entries can compute their __inline__ segment path.
-		// seqIdx is the position in cfg.Timeline.Sequence, used by InlineSegmentPath.
-		fileSeqIdx := make(map[string]int)
-		for i, entry := range cfg.Timeline.Sequence {
-			if entry.File != "" {
-				fileSeqIdx[entry.File] = i
-			}
+		rowOf := make(map[string]rowStatus, len(rows))
+		for _, r := range rows {
+			rowOf[fmt.Sprintf("%s/%d", r.Collection, r.Index)] = r
 		}
-		timelineEntries = make([]timelineEntryOutput, 0, len(resolved))
-		for _, e := range resolved {
+		timelineEntries = make([]timelineEntryOutput, 0, len(placements))
+		for i, e := range placements {
 			out := timelineEntryOutput{
-				Sequence:   e.Sequence,
+				Sequence:   i + 1,
 				Collection: e.Collection,
-				Index:      e.Index,
+				Index:      e.RowIndex,
+				Locked:     order.Slots[i].Locked,
 			}
 			if e.SourceFile != "" {
 				out.SourceFile = e.SourceFile
@@ -157,7 +167,8 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 				if !filepath.IsAbs(sourcePath) {
 					sourcePath = filepath.Join(pp.Root, sourcePath)
 				}
-				seqIdx := fileSeqIdx[e.SourceFile]
+				seqIdx := e.SequenceEntryIndex
+				out.SourcePath = sourcePath
 				out.SegmentPath = render.InlineSegmentPath(pp.SegmentsDir, seqIdx, sourcePath)
 
 				// Compute inline file hashes for change detection display.
@@ -183,7 +194,12 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 					out.StoredHash = prior.InputHash
 				}
 			} else {
-				out.SegmentPath = e.SegmentPath
+				r := rowOf[fmt.Sprintf("%s/%d", e.Collection, e.RowIndex)]
+				out.SegmentPath, out.SourcePath = r.SegmentPath, r.SourcePath
+				out.CacheStatus, out.RenderStatus = r.CacheStatus, r.RenderStatus
+				row := collections[e.Collection].Rows[e.RowIndex-1].ToRow()
+				out.RowID, out.Title, out.Artist, out.Name = row.RowID, r.Title, row.Artist, row.Name
+				out.Link, out.StartTime, out.Duration = row.Link, row.StartRaw, row.DurationSeconds
 			}
 			timelineEntries = append(timelineEntries, out)
 		}
@@ -208,7 +224,7 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 		if err != nil {
 			return fmt.Errorf("encode json: %w", err)
 		}
-		fmt.Fprintln(os.Stdout, string(data))
+		fmt.Fprintln(cmd.OutOrStdout(), string(data))
 		return nil
 	}
 
@@ -239,14 +255,14 @@ func buildRowStatuses(pp paths.ProjectPaths, cfg config.Config, idx *cache.Index
 			r := collRow.ToRow()
 
 			// Cache status
-			cacheStatus := "missing"
+			cacheStatus, sourcePath := "missing", ""
 			link := strings.TrimSpace(r.Link)
 			isURL := strings.HasPrefix(link, "http://") || strings.HasPrefix(link, "https://") || strings.HasPrefix(link, "youtu")
 
 			if isURL {
-				_, ok, err := job.ResolveEntryForRow(pp, idx, r)
+				entry, ok, err := job.ResolveEntryForRow(pp, idx, r)
 				if err == nil && ok {
-					cacheStatus = "cached"
+					cacheStatus, sourcePath = "cached", entry.CachedPath
 				}
 			} else {
 				// Local file — check if it exists
@@ -255,7 +271,7 @@ func buildRowStatuses(pp paths.ProjectPaths, cfg config.Config, idx *cache.Index
 					localPath = filepath.Join(pp.Root, strings.Trim(localPath, "'\""))
 				}
 				if _, err := os.Stat(localPath); err == nil {
-					cacheStatus = "cached"
+					cacheStatus, sourcePath = "cached", localPath
 				}
 			}
 
@@ -350,6 +366,8 @@ func buildRowStatuses(pp paths.ProjectPaths, cfg config.Config, idx *cache.Index
 				CacheStatus:  cacheStatus,
 				RenderStatus: renderStatus,
 				RenderReason: renderReason,
+				SegmentPath:  seg.OutputPath,
+				SourcePath:   sourcePath,
 				StoredHash:   storedHash,
 				ComputedHash: currentHash,
 			})

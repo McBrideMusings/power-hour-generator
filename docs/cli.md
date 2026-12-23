@@ -26,7 +26,7 @@ go run ./cmd/powerhour check --project <dir> [--strict]
 
 ### `powerhour status`
 
-Print the parsed song plan and any validation issues.
+Show each row's cache and render state, then the timeline in playback order. In `--json`, each `timeline` entry carries its slot's lock, the clip's title, artist, start and length, its rendered segment's path and the path of its full source video.
 
 ```bash
 powerhour status --project <dir> [--json]
@@ -487,6 +487,17 @@ go run ./cmd/powerhour order swap <slotA> <slotB> [--json]
 ```
 
 Slot numbers are 1-based, matching `powerhour order`'s listing. A slot backed by an inline `file:` entry has no collection or pool — it always holds its position — so swapping it errors. Swapping a locked slot is allowed; locking only excludes a slot from `shuffle`.
+
+### `powerhour order move`
+
+Move a clip to another slot and shift the clips between by one, as dragging it along a list does.
+
+```bash
+powerhour order move <from> <to> [--json]
+go run ./cmd/powerhour order move <from> <to> [--json]
+```
+
+Only slots of the clip's own collection take part, so moving a song never moves an interstitial or a `file:` entry. A locked slot in between keeps its clip; the two slots named may be locked.
 
 ### `powerhour order set`
 

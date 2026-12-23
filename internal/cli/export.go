@@ -9,6 +9,7 @@ import (
 	"powerhour/internal/config"
 	"powerhour/internal/logx"
 	"powerhour/internal/paths"
+	"powerhour/internal/playback"
 	"powerhour/internal/project"
 )
 
@@ -121,10 +122,11 @@ func runExport(cmd *cobra.Command, _ []string) error {
 	}
 
 	if exportTimeline && len(cfg.Timeline.Sequence) > 0 {
-		entries, err := project.ResolveTimeline(cfg.Timeline, collections)
+		placements, err := playback.OrderedPlacements(pp.Root, cfg, collections)
 		if err != nil {
 			return fmt.Errorf("resolve timeline: %w", err)
 		}
+		entries := project.EntriesFromPlacements(placements)
 
 		output.Timeline = make([]exportTimelineEntry, len(entries))
 		for i, e := range entries {
