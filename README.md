@@ -49,6 +49,7 @@ Currently implemented commands cover project scaffolding, validation, cache popu
 - `powerhour convert --project <dir> [--output <path>] [--dry-run]` – convert a CSV/TSV plan file to YAML format with permissive column detection.
 - `powerhour add --project <dir> --collection <name> [--file <path>] [text]` – add a single URL/path row or append YAML, CSV, or TSV rows into an existing collection. Without `text` or `--file`, reads the input block from stdin. Rows whose link is already there are skipped unless `--keep-duplicates` is given.
 - `powerhour remove --project <dir> --collection <name> <row-id>` – remove one row from a collection by its id.
+- `powerhour set --project <dir> --collection <name> [--start <time>] [--duration <seconds>] [--label <text>] <row-id>` – change one row.
 - `powerhour cache add <file-or-id> [--url <url>] [--title "..."] [--artist "..."] [--dry-run] [--no-probe]` – register a local video file or download by YouTube ID into the project cache. The positional argument can be a local file path, a yt-dlp-style filename, or a bare YouTube ID. URLs are auto-detected or supplied via `--url`. Useful for age-restricted or geo-blocked content that yt-dlp cannot fetch automatically.
 
 The global `--json` flag applies to every command for machine-readable output when supported.

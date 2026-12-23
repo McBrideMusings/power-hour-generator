@@ -18,8 +18,11 @@ func TestKeepDuplicatesThenRemoveOneRowByID(t *testing.T) {
 	run := func(args ...string) {
 		t.Helper()
 		cmd := newAddCmd()
-		if args[0] == "remove" {
+		switch args[0] {
+		case "remove":
 			cmd = newRemoveCmd()
+		case "set":
+			cmd = newSetCmd()
 		}
 		cmd.SetOut(&bytes.Buffer{})
 		cmd.SetArgs(args[1:])
@@ -42,6 +45,11 @@ func TestKeepDuplicatesThenRemoveOneRowByID(t *testing.T) {
 	run("add", "--collection", "songs", "--keep-duplicates", "--", clip("bbbbbb", "0:20"))
 	if got := strings.Count(plan(), "/films/one.mp4"); got != 2 {
 		t.Fatalf("rows from one file = %d, want 2\n%s", got, plan())
+	}
+
+	run("set", "--collection", "songs", "--start", "0:00:20.5", "--duration", "7", "bbbbbb")
+	if got := plan(); !strings.Contains(got, "0:00:20.5") || !strings.Contains(got, `duration: "7"`) {
+		t.Fatalf("row not changed\n%s", got)
 	}
 
 	run("remove", "--collection", "songs", "aaaaaa")

@@ -56,6 +56,14 @@ cat rows.yaml | go run ./cmd/powerhour add --project <dir> --collection songs
 
 Rows whose link is already in the collection are skipped; `--keep-duplicates` adds them, for several clips cut from one video.
 
+### `powerhour set`
+
+Change one row's start time, length in whole seconds, or label.
+
+```bash
+powerhour set --project <dir> --collection interstitials --start 0:47:47.2 --duration 7 227f88
+```
+
 ### `powerhour remove`
 
 Remove one row from a collection by the `id` in its plan file.
