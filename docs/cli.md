@@ -54,6 +54,16 @@ cat rows.yaml | go run ./cmd/powerhour add --project <dir> --collection songs
 
 ## Fetch & Render
 
+Rows whose link is already in the collection are skipped; `--keep-duplicates` adds them, for several clips cut from one video.
+
+### `powerhour remove`
+
+Remove one row from a collection by the `id` in its plan file.
+
+```bash
+powerhour remove --project <dir> --collection interstitials 227f88
+```
+
 ### `powerhour fetch`
 
 Download or copy source media into the project cache.

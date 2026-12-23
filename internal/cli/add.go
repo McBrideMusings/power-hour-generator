@@ -20,6 +20,7 @@ func newAddCmd() *cobra.Command {
 	var (
 		name     string
 		filePath string
+		keep     bool
 	)
 
 	cmd := &cobra.Command{
@@ -69,7 +70,10 @@ func newAddCmd() *cobra.Command {
 				return fmt.Errorf("add %s: %w", name, err)
 			}
 
-			deduped, skipped := project.DedupeImportedRows(coll, rows)
+			deduped, skipped := rows, 0
+			if !keep {
+				deduped, skipped = project.DedupeImportedRows(coll, rows)
+			}
 			coll = project.AppendCollectionRows(coll, deduped)
 			if err := project.WriteCollectionPlan(coll); err != nil {
 				return err
@@ -108,6 +112,7 @@ func newAddCmd() *cobra.Command {
 
 	cmd.Flags().StringVar(&name, "collection", "", "Collection name to add into (required)")
 	cmd.Flags().StringVar(&filePath, "file", "", "Path to YAML/CSV/TSV text to add (default: use [text] or read stdin)")
+	cmd.Flags().BoolVar(&keep, "keep-duplicates", false, "Add rows even when their link is already in the collection (several clips from one video)")
 	cmd.MarkFlagRequired("collection")
 	return cmd
 }

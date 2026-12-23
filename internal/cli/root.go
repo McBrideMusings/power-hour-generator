@@ -54,6 +54,7 @@ func newRootCmd() *cobra.Command {
 	addTo("workflow",
 		newInitCmd(),
 		newAddCmd(),
+		newRemoveCmd(),
 		newFetchCmd(),
 		newRenderCmd(),
 		newFinalizeCmd(),
