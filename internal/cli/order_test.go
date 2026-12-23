@@ -460,3 +460,30 @@ func TestStatusAndExportFollowAMove(t *testing.T) {
 		t.Errorf("status entry 4 = %+v, want the intermission file", status[3])
 	}
 }
+
+// TestStatusBlankLinkIsMissing asserts a row nobody has given a link yet does
+// not count as cached: a blank path resolves to the project folder, which exists.
+func TestStatusBlankLinkIsMissing(t *testing.T) {
+	root := setUpOrderTestProject(t)
+	outputJSON = true
+	csv := "title,artist,link,start_time,duration\nSong A,Artist A,,0:00,30\n"
+	if err := os.WriteFile(filepath.Join(root, "songs.csv"), []byte(csv), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := newStatusCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs(nil)
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	var payload struct {
+		Rows []rowStatus `json:"rows"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(payload.Rows) != 1 || payload.Rows[0].CacheStatus != "missing" || payload.Rows[0].SourcePath != "" {
+		t.Errorf("rows = %+v, want one missing row with no source", payload.Rows)
+	}
+}

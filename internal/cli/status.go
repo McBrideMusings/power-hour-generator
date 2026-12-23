@@ -264,7 +264,7 @@ func buildRowStatuses(pp paths.ProjectPaths, cfg config.Config, idx *cache.Index
 				if err == nil && ok {
 					cacheStatus, sourcePath = "cached", entry.CachedPath
 				}
-			} else {
+			} else if link != "" {
 				// Local file — check if it exists
 				localPath := link
 				if !filepath.IsAbs(localPath) {
