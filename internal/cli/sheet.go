@@ -126,20 +126,29 @@ func sheetCollection(cfg config.Config, name string) (string, error) {
 
 func printSheetReport(w io.Writer, r sheet.Report, synced bool) {
 	switch n := len(r.Changes); {
-	case n == 0 && len(r.Waiting) == 0:
+	case n == 0 && len(r.Waiting)+len(r.Kept) > 0:
+		fmt.Fprintf(w, "%s has nothing to sync; %d rows differ\n", r.Collection, len(r.Waiting)+len(r.Kept))
+	case n == 0:
 		fmt.Fprintf(w, "%s is in sync with its sheet\n", r.Collection)
 	case synced:
 		fmt.Fprintf(w, "Synced %d rows of %s\n", n, r.Collection)
 	default:
-		fmt.Fprintf(w, "%d rows of %s are out of sync\n", n+len(r.Waiting), r.Collection)
+		fmt.Fprintf(w, "%d rows of %s are out of sync\n", n, r.Collection)
 	}
 	for _, c := range r.Changes {
 		fmt.Fprintf(w, "  %-6s  %s\n", c.Kind, c.Label)
 		for _, f := range c.Fields {
-			fmt.Fprintf(w, "          %s: %s -> %s\n", f.Column, f.From, f.To)
+			note := ""
+			if f.Edited {
+				note = " (replaces your edit)"
+			}
+			fmt.Fprintf(w, "          %s: %s -> %s%s\n", f.Column, f.From, f.To, note)
 		}
 	}
 	for _, x := range r.Waiting {
 		fmt.Fprintf(w, "  waits   %s: %s\n", x.Label, x.Reason)
+	}
+	for _, x := range r.Kept {
+		fmt.Fprintf(w, "  kept    %s: %s\n", x.Label, x.Reason)
 	}
 }

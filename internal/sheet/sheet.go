@@ -94,6 +94,8 @@ func Read(ctx context.Context, source string) ([][]string, error) {
 		resp.StatusCode == http.StatusOK && strings.HasPrefix(kind, "text/html"):
 		// Google answers a private sheet with its sign-in page.
 		return nil, errors.New("the sheet is not shared with everyone who has its link")
+	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
+		return nil, errors.New("the sheet was not found: it was deleted, or its link is wrong")
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("the sheet answered HTTP %d", resp.StatusCode)
 	}
@@ -118,6 +120,8 @@ type Field struct {
 	Column string `json:"column"`
 	From   string `json:"from"`
 	To     string `json:"to"`
+	// Edited is set when From was typed in the plan since the last sync, so syncing replaces that edit.
+	Edited bool `json:"edited,omitempty"`
 }
 
 // Change is one row that syncing adds, changes or removes.
@@ -129,20 +133,26 @@ type Change struct {
 	Values map[string]string `json:"values,omitempty"` // an added or removed row's columns
 }
 
-// Waiting is a row of the sheet that cannot be synced as it is.
-type Waiting struct {
+// Note is a row that differs and that syncing leaves as it is.
+type Note struct {
 	Label  string `json:"label"`
 	Reason string `json:"reason"`
 }
 
 // Report is how the sheet differs from the plan.
 type Report struct {
-	Collection string    `json:"collection"`
-	Source     string    `json:"source"`
-	Changes    []Change  `json:"changes"`
-	Waiting    []Waiting `json:"waiting"`
+	Collection string   `json:"collection"`
+	Source     string   `json:"source"`
+	Changes    []Change `json:"changes"`
+	// Waiting are the sheet's rows that cannot be synced yet.
+	Waiting []Note `json:"waiting"`
+	// Kept are the rows that differ because the plan was edited, not the sheet.
+	Kept []Note `json:"kept"`
 	// Digest stands for exactly these changes; Sync takes it back.
 	Digest string `json:"digest"`
+
+	// agreed are the sheet's rows that match a plan row no sync has recorded.
+	agreed []map[string]string
 }
 
 // base is what the sheet held at the last sync, each row under its plan row's id.
@@ -363,7 +373,7 @@ func (c *comparer) pair(rows, olds []map[string]string) []int {
 func compare(coll project.Collection, last base, source string, cells [][]string) (Report, project.Collection, base, error) {
 	opts := project.CollectionOptionsForConfig(coll)
 	c := &comparer{coll: coll, link: cmp.Or(opts.LinkHeader, "link"), start: cmp.Or(opts.StartHeader, "start_time")}
-	report := Report{Source: source, Changes: []Change{}, Waiting: []Waiting{}}
+	report := Report{Source: source, Changes: []Change{}, Waiting: []Note{}, Kept: []Note{}}
 	rows, err := c.rows(cells)
 	if err != nil {
 		return report, coll, last, err
@@ -396,9 +406,16 @@ func compare(coll project.Collection, last base, source string, cells [][]string
 		}
 	}
 	adopted := map[int]map[string]string{}
+	inSheet := map[string]bool{}
 	for k, j := range c.pair(freshRows, loose) {
 		if j >= 0 {
 			adopted[fresh[k]] = loose[j]
+			inSheet[loose[j]["id"]] = true
+		}
+	}
+	for _, r := range loose {
+		if !inSheet[r["id"]] {
+			report.Kept = append(report.Kept, Note{Label: c.label(r), Reason: "It is in the show and not in the sheet"})
 		}
 	}
 
@@ -424,7 +441,7 @@ func compare(coll project.Collection, last base, source string, cells [][]string
 		if why := c.problem(row); why != "" {
 			// A row holding only a name is a place kept for a song, not a song.
 			if len(row) > 1 || old != nil {
-				report.Waiting = append(report.Waiting, Waiting{Label: c.label(row), Reason: why})
+				report.Waiting = append(report.Waiting, Note{Label: c.label(row), Reason: why})
 			}
 			if pairs[i] >= 0 {
 				next.Rows = append(next.Rows, old)
@@ -459,18 +476,26 @@ func compare(coll project.Collection, last base, source string, cells [][]string
 		remember(id, row)
 		at, ok := planned[id]
 		if !ok {
-			continue // taken out of the plan by hand, and it stays out
+			// Taken out of the plan by hand, and it stays out.
+			report.Kept = append(report.Kept, Note{Label: c.label(row), Reason: "You removed it from the show"})
+			continue
 		}
 		r := &edited[at]
 		change := Change{Kind: "change", RowID: id, Label: c.label(r.CustomFields)}
+		var mine []string
 		for _, name := range c.columns {
 			has := r.CustomFields[name]
 			if name == c.link {
 				has = r.Link
 			}
-			if c.same(name, row[name], old[name]) || c.same(name, row[name], has) {
+			if c.same(name, row[name], has) {
 				continue
 			}
+			if c.same(name, row[name], old[name]) {
+				mine = append(mine, strings.ReplaceAll(name, "_", " "))
+				continue
+			}
+			typed := !c.same(name, has, old[name])
 			to := row[name]
 			switch name {
 			case c.link:
@@ -483,10 +508,14 @@ func compare(coll project.Collection, last base, source string, cells [][]string
 				r.Start, _ = startOf(to)
 			}
 			r.CustomFields[name] = to
-			change.Fields = append(change.Fields, Field{Column: name, From: has, To: to})
+			change.Fields = append(change.Fields, Field{Column: name, From: has, To: to, Edited: typed})
 		}
 		if len(change.Fields) > 0 {
 			report.Changes = append(report.Changes, change)
+		} else if len(mine) > 0 {
+			report.Kept = append(report.Kept, Note{Label: change.Label, Reason: "You changed its " + strings.Join(mine, " and ")})
+		} else if pairs[i] < 0 {
+			report.agreed = append(report.agreed, next.Rows[len(next.Rows)-1])
 		}
 	}
 	for j, old := range last.Rows {
@@ -520,18 +549,19 @@ func compare(coll project.Collection, last base, source string, cells [][]string
 }
 
 // Status reads the collection's sheet and says how it differs from the plan,
-// which it never changes. The first time the two agree it keeps what the sheet
-// held, as a sync would: without that, a row later deleted there goes unnoticed.
+// which it never changes. It keeps what the sheet held for each row that agrees
+// with the plan, as a sync would: without that, a row later deleted in the sheet
+// goes unnoticed, and one later edited in the plan looks like the sheet's change.
 func Status(ctx context.Context, name string, load func() (project.Collection, error), source string) (Report, error) {
-	report, coll, next, err := prepare(ctx, name, load, source)
-	if err != nil || len(report.Changes) > 0 || len(report.Waiting) > 0 {
+	report, coll, _, err := prepare(ctx, name, load, source)
+	if err != nil || len(report.agreed) == 0 {
 		return report, err
 	}
 	last, err := loadBase(coll.Plan, source)
-	if err == nil && last.Source == "" {
-		err = saveBase(coll.Plan, next)
+	if err != nil {
+		return report, err
 	}
-	return report, err
+	return report, saveBase(coll.Plan, base{Source: source, Rows: append(last.Rows, report.agreed...)})
 }
 
 func prepare(ctx context.Context, name string, load func() (project.Collection, error), source string) (Report, project.Collection, base, error) {

@@ -55,7 +55,7 @@ func (b *bench) load() (project.Collection, error) {
 		Config: config.CollectionConfig{Display: "{title}"}}, err
 }
 
-// says is the report in short: "add A", "change B link start_time", "remove C", "waits D".
+// says is the report in short: "add A", "change B link start_time*" (* replaces an edit), "remove C", "waits D", "kept E".
 func (b *bench) says(r Report, err error) []string {
 	b.t.Helper()
 	if err != nil {
@@ -66,11 +66,17 @@ func (b *bench) says(r Report, err error) []string {
 		s := c.Kind + " " + c.Label
 		for _, f := range c.Fields {
 			s += " " + f.Column
+			if f.Edited {
+				s += "*"
+			}
 		}
 		out = append(out, s)
 	}
 	for _, w := range r.Waiting {
 		out = append(out, "waits "+w.Label)
+	}
+	for _, k := range r.Kept {
+		out = append(out, "kept "+k.Label)
 	}
 	return out
 }
@@ -128,17 +134,19 @@ func TestOnlyWhatChangedInTheSheetIsBroughtOver(t *testing.T) {
 	if err := project.WriteCollectionPlan(coll); err != nil {
 		t.Fatal(err)
 	}
-	b.want("an edit here", b.status())
+	b.want("an edit here", b.status(), "kept A")
 
 	b.sheet = [][]string{
 		song("A", "1:15", "aaaaaaaaaaa", "Pierce"),
 		song("B", "0:30", "ddddddddddd", "Eddie"), // another video of the same song
 		song("D", "0:05", "eeeeeeeeeee", "Matt"),
 	}
-	b.want("the sheet's edits", b.status(), "change B start_time link", "add D", "remove C")
+	b.want("the sheet's edits", b.status(), "change B start_time link", "add D", "remove C", "kept A")
 	b.sync()
 	b.want("applied", b.titles(), "B@0:30", "A@1:20", "D@0:05")
-	b.want("settled", b.status())
+	b.want("settled", b.status(), "kept A")
+	b.sheet[0][2] = "1:30"
+	b.want("both edited one start", b.status(), "change A start_time*")
 	coll, _ = b.load()
 	if coll.Rows[0].RowID != ids[1] || coll.Rows[1].RowID != ids[0] || coll.Rows[0].Link != yt+"ddddddddddd" {
 		t.Fatalf("a changed song lost its place: %+v", coll.Rows[:2])
@@ -152,9 +160,9 @@ func TestASongTakenOutOfThePlanStaysOut(t *testing.T) {
 	if err := project.WriteCollectionPlan(coll); err != nil {
 		t.Fatal(err)
 	}
-	b.want("removed here", b.status())
+	b.want("removed here", b.status(), "kept A")
 	b.sheet[0][2] = "2:00"
-	b.want("then edited there", b.status())
+	b.want("then edited there", b.status(), "kept A")
 }
 
 func TestAPlanMadeByHandIsMatchedByItsVideos(t *testing.T) {
@@ -163,19 +171,35 @@ func TestAPlanMadeByHandIsMatchedByItsVideos(t *testing.T) {
 		"- {id: aaaaaa, title: A, artist: Artist of A, name: Pierce, start_time: \"1:15\", link: \"" + yt + "aaaaaaaaaaa\"}\n" +
 		"- {id: bbbbbb, title: B, artist: Artist of B, name: Eddie, start_time: \"0:30\", link: \"" + yt + "bbbbbbbbbbb\"}\n" +
 		"- {id: cccccc, title: Mine, artist: Me, name: Pierce, start_time: \"0:00\", link: \"" + yt + "ccccccccccc\"}\n")
-	b.want("no last sync", b.status(), "change B start_time")
-	if _, err := os.Stat(BasePath(b.plan)); err == nil {
-		t.Fatal("a look at a sheet that differs was taken for a sync")
-	}
+	b.want("no last sync", b.status(), "change B start_time", "kept Mine")
+	b.want("a look is no sync", b.status(), "change B start_time", "kept Mine")
 	b.sheet[1][2] = "0:30"
-	b.want("they agree", b.status())
+	b.want("they agree", b.status(), "kept Mine")
 	b.sheet = b.sheet[:1]
-	b.want("deleted there after that", b.status(), "remove B")
+	b.want("deleted there after that", b.status(), "remove B", "kept Mine")
 	b.sheet = append(b.sheet, song("B", "0:40", "bbbbbbbbbbb", "Eddie"))
-	b.want("and put back edited", b.status(), "change B start_time")
+	b.want("and put back edited", b.status(), "change B start_time", "kept Mine")
 	b.sync()
 	b.want("the plan's own song stays", b.titles(), "A@1:15", "B@0:40", "Mine@0:00")
-	b.want("settled", b.status())
+	b.want("settled", b.status(), "kept Mine")
+}
+
+// A row nobody has finished typing must not stop the others from being followed.
+func TestTheRestIsFollowedWhileOneRowWaits(t *testing.T) {
+	b := three(t)
+	if err := os.Remove(BasePath(b.plan)); err != nil {
+		t.Fatal(err)
+	}
+	half := []string{"D", "Someone", "", "", "Eddie"}
+	b.sheet = append(b.sheet, half)
+	b.want("never synced", b.status(), "waits D")
+	coll, _ := b.load()
+	coll.Rows[0].CustomFields["start_time"] = "1:20"
+	if err := project.WriteCollectionPlan(coll); err != nil {
+		t.Fatal(err)
+	}
+	b.sheet = [][]string{b.sheet[0], b.sheet[1], half}
+	b.want("one edited here, one deleted there", b.status(), "remove C", "waits D", "kept A")
 }
 
 func TestARowHalfTypedWaits(t *testing.T) {
