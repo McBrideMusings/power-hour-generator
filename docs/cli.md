@@ -52,6 +52,17 @@ powerhour add --project <dir> --collection songs --file rows.csv
 cat rows.yaml | go run ./cmd/powerhour add --project <dir> --collection songs
 ```
 
+### `powerhour sheet`
+
+Keep a collection in step with a tab of a shared Google Sheet; see [Sheets](/guide/configuration#sheets).
+
+```bash
+powerhour sheet status --project <dir> [--collection songs] [--json]
+powerhour sheet sync --project <dir> [--collection songs] [--expect <digest>] [--json]
+```
+
+`status` lists the rows that differ and changes nothing. `sync` adds, changes and removes them in the collection's plan. `--expect` takes the `digest` from `status --json` and stops the sync when the sheet has changed since.
+
 ## Fetch & Render
 
 Rows whose link is already in the collection are skipped; `--keep-duplicates` adds them, for several clips cut from one video.

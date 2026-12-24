@@ -38,6 +38,10 @@ type CollectionConfig struct {
 	// Library names where this collection's downloaded videos live: "folder"
 	// (the default) or "mtvarr".
 	Library string `yaml:"library,omitempty"`
+	// Sheet is the address of the shared Google Sheet tab this collection's
+	// rows come from. Only `powerhour sheet` reads it, and only its `sync`
+	// changes the plan.
+	Sheet string `yaml:"sheet,omitempty"`
 	// Display is a presentational label template for this collection's rows,
 	// using the same {token} syntax as overlay text. Any declared column or
 	// defaults value is a valid token. Purely presentational — never affects

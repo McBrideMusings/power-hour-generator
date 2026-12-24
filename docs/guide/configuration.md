@@ -128,6 +128,25 @@ When an upload fails, or makes no progress for two minutes, the row still render
 
 powerhour never deletes, moves or renames a file in mtvarr's library. `powerhour doctor` checks the address, the key and the mount.
 
+### Sheets
+
+A collection's rows can come from a tab of a Google Sheet that anyone with the link can view. Open the tab, copy its address, and set it on the collection:
+
+```yaml
+collections:
+  songs:
+    plan: songs.yaml
+    sheet: https://docs.google.com/spreadsheets/d/<id>/edit?gid=<tab>
+```
+
+The tab needs a row of headings that match the plan's columns (`Start Time` is `start_time`), the link among them. Other columns are ignored.
+
+`powerhour sheet status` lists what differs and `powerhour sheet sync` brings it into the plan. Nothing syncs by itself. What the tab held at the last sync, or when the two first matched, is kept beside the plan in `songs.sheet.yaml`, so a sync only brings over what changed in the sheet:
+
+- The plan's order, a start time edited in the plan and a row removed from it stay as they are.
+- A song whose link was swapped keeps its place and its lock.
+- A row with no link, no title or an unreadable start time waits until it is finished.
+
 ## Tool Requirements
 
 ```yaml

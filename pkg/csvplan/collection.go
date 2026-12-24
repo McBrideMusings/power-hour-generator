@@ -194,6 +194,15 @@ func assignRowIDs(rows []CollectionRow) int {
 	return changed
 }
 
+// NewRowID returns a row id that none of rows has.
+func NewRowID(rows []CollectionRow) string {
+	seen := make(map[string]bool, len(rows))
+	for _, r := range rows {
+		seen[r.RowID] = true
+	}
+	return newRowID(seen)
+}
+
 // newRowID generates a 6-hex-char id not already present in seen.
 func newRowID(seen map[string]bool) string {
 	for {
