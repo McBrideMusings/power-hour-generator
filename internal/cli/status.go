@@ -44,6 +44,7 @@ type timelineEntryOutput struct {
 	Locked       bool   `json:"locked"`
 	SourcePath   string `json:"source_path,omitempty"` // the full video on disk, when there is one
 	RowID        string `json:"row_id,omitempty"`      // this and the rest: collection entries only
+	Selection    string `json:"selection,omitempty"`   // "repeat": the row may play in many slots
 	Title        string `json:"title,omitempty"`
 	Artist       string `json:"artist,omitempty"`
 	Name         string `json:"name,omitempty"`
@@ -198,6 +199,7 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 				out.SegmentPath, out.SourcePath = r.SegmentPath, r.SourcePath
 				out.CacheStatus, out.RenderStatus = r.CacheStatus, r.RenderStatus
 				row := collections[e.Collection].Rows[e.RowIndex-1].ToRow()
+				out.Selection = string(cfg.Collections[e.Collection].SelectionValue())
 				out.RowID, out.Title, out.Artist, out.Name = row.RowID, r.Title, row.Artist, row.Name
 				out.Link, out.StartTime, out.Duration = row.Link, row.StartRaw, row.DurationSeconds
 			}
