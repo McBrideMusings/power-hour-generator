@@ -187,19 +187,20 @@ The credit line only appears when the `name` field is present in the CSV/YAML pl
 
 ### `drink` Preset
 
-Centered "Drink!" text with a shadow effect, persistent for the full clip.
+"Drink!" text centered along the bottom with a shadow effect, persistent for the full clip.
 
 | Option | Default |
 |--------|---------|
-| `font` | auto-detected (Bold) |
 | `text` | `Drink!` |
+| `font` | auto-detected (Bold) |
+| `size` | `140` |
 | `color` | `white` |
 | `outline_color` | `black` |
-| `outline_width` | `4` |
+| `outline_width` | `14` |
 | `shadow_color` | `yellow` |
-| `shadow_offset_x` | `3` |
-| `shadow_offset_y` | `3` |
-| `size` | `120` |
+| `shadow_offset_x` | `6` |
+| `shadow_offset_y` | `8` |
+| `bottom_margin` | `40` |
 
 ## Previewing Overlays
 
