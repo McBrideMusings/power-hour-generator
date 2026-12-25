@@ -1,7 +1,6 @@
 package project
 
 import (
-	"strconv"
 	"strings"
 	"time"
 
@@ -121,11 +120,11 @@ func BuildCollectionRow(coll Collection, link string) csvplan.CollectionRow {
 	}
 
 	durationRaw := fields[durationHeader]
-	durationSeconds := defaultDur
+	durationSeconds := float64(defaultDur)
 	if durationRaw == "" {
-		durationRaw = strconv.Itoa(durationSeconds)
+		durationRaw = csvplan.FormatDuration(durationSeconds)
 		fields[durationHeader] = durationRaw
-	} else if parsed, err := strconv.Atoi(durationRaw); err == nil && parsed > 0 {
+	} else if parsed, err := csvplan.ParseDuration(durationRaw); err == nil {
 		durationSeconds = parsed
 	}
 

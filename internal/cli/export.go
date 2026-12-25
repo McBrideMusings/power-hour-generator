@@ -50,7 +50,7 @@ type exportRow struct {
 	Artist       string            `json:"artist,omitempty"`
 	Link         string            `json:"link,omitempty"`
 	Start        string            `json:"start,omitempty"`
-	Duration     int               `json:"duration,omitempty"`
+	Duration     float64           `json:"duration,omitempty"`
 	CustomFields map[string]string `json:"custom_fields,omitempty"`
 }
 

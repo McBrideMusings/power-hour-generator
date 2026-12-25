@@ -70,7 +70,7 @@ powerhour validate segments --project myproject
 **Fix**: Check the effective configuration to see what defaults are applied:
 
 ```bash
-powerhour config show --project myproject
+powerhour config --project myproject
 ```
 
 ## Known Test Failures

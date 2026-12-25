@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -202,7 +203,7 @@ func (s *Service) renderOne(ctx context.Context, seg Segment, force bool, report
 			return result
 		}
 		startSec := clip.Row.Start.Seconds()
-		resolved := int(videoDur - startSec)
+		resolved := math.Floor(videoDur - startSec)
 		if resolved <= 0 {
 			result.Err = fmt.Errorf("start_time %s exceeds video length %s",
 				formatDuration(clip.Row.Start), formatSeconds(videoDur))
@@ -270,7 +271,7 @@ func (s *Service) renderOne(ctx context.Context, seg Segment, force bool, report
 
 	// Wire up progress parsing if reporter is available.
 	if reporter != nil {
-		clipDur := float64(clip.DurationSeconds)
+		clipDur := clip.DurationSeconds
 		pw := newProgressWriter(clipDur, func(pct float64) {
 			reporter.Progress(seg, pct)
 		})
@@ -394,10 +395,9 @@ func (s *Service) validateSegmentTiming(ctx context.Context, seg Segment, source
 
 	// Check if start + duration exceeds video duration (skip when duration is 0 = full video)
 	if row.DurationSeconds > 0 {
-		requestedDuration := float64(row.DurationSeconds)
-		endTime := startSeconds + requestedDuration
+		endTime := startSeconds + row.DurationSeconds
 		if endTime > videoDuration {
-			return fmt.Errorf("start_time %s + %ds duration exceeds video length %s",
+			return fmt.Errorf("start_time %s + %gs duration exceeds video length %s",
 				formatDuration(row.Start), row.DurationSeconds, formatSeconds(videoDuration))
 		}
 	}
@@ -477,7 +477,7 @@ func (s *Service) RenderSample(ctx context.Context, seg Segment, sampleTime floa
 	}
 
 	// Validate sample time against clip duration
-	clipDuration := float64(seg.Clip.DurationSeconds)
+	clipDuration := seg.Clip.DurationSeconds
 	if clipDuration > 0 && sampleTime >= clipDuration {
 		return fmt.Errorf("sample time %s exceeds clip duration %s",
 			formatSeconds(sampleTime), formatSeconds(clipDuration))

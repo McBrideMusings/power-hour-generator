@@ -231,18 +231,45 @@ func presetSongInfo(opts map[string]string, row csvplan.Row, clipDuration float6
 	return filters
 }
 
+// DrinkOption is one setting of the drink overlay and the value it has when the config leaves it out.
+type DrinkOption struct{ Key, Default string }
+
+// DrinkOptions lists the drink overlay's settings, the text first.
+func DrinkOptions() []DrinkOption {
+	return []DrinkOption{
+		{"text", "Drink!"},
+		{"font", defaultFont() + ":Bold"},
+		{"size", "140"},
+		{"color", "white"},
+		{"outline_color", "black"},
+		{"outline_width", "14"},
+		{"shadow_color", "yellow"},
+		{"shadow_offset_x", "6"},
+		{"shadow_offset_y", "8"},
+		{"bottom_margin", "40"},
+	}
+}
+
 func presetDrink(opts map[string]string, row csvplan.Row, clipDuration float64) []string {
-	fontPattern := optStr(opts, "font", defaultFont()+":Bold")
-	fontFile := fontFilePath(fontPattern)
-	text := optStr(opts, "text", "Drink!")
-	color := optStr(opts, "color", "white")
-	outlineColor := optStr(opts, "outline_color", "black")
-	outlineWidth := optInt(opts, "outline_width", 14)
-	shadowColor := optStr(opts, "shadow_color", "yellow")
-	shadowOffsetX := optInt(opts, "shadow_offset_x", 6)
-	shadowOffsetY := optInt(opts, "shadow_offset_y", 8)
-	size := optInt(opts, "size", 140)
-	bottomMargin := optInt(opts, "bottom_margin", 40)
+	fallback := map[string]string{}
+	for _, o := range DrinkOptions() {
+		fallback[o.Key] = o.Default
+	}
+	str := func(key string) string { return optStr(opts, key, fallback[key]) }
+	num := func(key string) int {
+		n, _ := strconv.Atoi(fallback[key])
+		return optInt(opts, key, n)
+	}
+	fontFile := fontFilePath(str("font"))
+	text := str("text")
+	color := str("color")
+	outlineColor := str("outline_color")
+	outlineWidth := num("outline_width")
+	shadowColor := str("shadow_color")
+	shadowOffsetX := num("shadow_offset_x")
+	shadowOffsetY := num("shadow_offset_y")
+	size := num("size")
+	bottomMargin := num("bottom_margin")
 
 	var filters []string
 

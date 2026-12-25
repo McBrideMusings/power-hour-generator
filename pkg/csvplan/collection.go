@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -29,7 +28,7 @@ type CollectionRow struct {
 	Link            string            // Video link (required)
 	StartRaw        string            // Raw start time string
 	Start           time.Duration     // Parsed start time
-	DurationSeconds int               // Clip duration in seconds
+	DurationSeconds float64           // Clip duration in seconds
 	CustomFields    map[string]string // All CSV columns as key-value pairs
 }
 
@@ -286,16 +285,14 @@ func parseCollectionRecord(record []string, header map[string]int, index, line i
 	}
 
 	// Get duration (optional with default)
-	durationSeconds := opts.DefaultDuration
+	durationSeconds := float64(opts.DefaultDuration)
 	if opts.DurationHeader != "" {
 		if _, hasDuration := header[opts.DurationHeader]; hasDuration {
 			durationRaw := get(opts.DurationHeader)
 			if strings.TrimSpace(durationRaw) != "" {
-				value, err := strconv.Atoi(durationRaw)
+				value, err := ParseDuration(durationRaw)
 				if err != nil {
-					errs = append(errs, ValidationError{Line: line, Field: opts.DurationHeader, Message: "duration must be an integer"})
-				} else if value <= 0 {
-					errs = append(errs, ValidationError{Line: line, Field: opts.DurationHeader, Message: "duration must be greater than 0"})
+					errs = append(errs, ValidationError{Line: line, Field: opts.DurationHeader, Message: err.Error()})
 				} else {
 					durationSeconds = value
 				}

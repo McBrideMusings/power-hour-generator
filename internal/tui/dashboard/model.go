@@ -1900,7 +1900,7 @@ func (m Model) handleCollectionKeyWithMutations(cvIdx int, msg tea.KeyMsg) (tea.
 			if srcPath != "" {
 				stopSeconds := row.Start.Seconds()
 				if row.DurationSeconds > 0 {
-					stopSeconds += float64(row.DurationSeconds)
+					stopSeconds += row.DurationSeconds
 				}
 				if err := playClipInVLC(vlcPath, srcPath, row.Start.Seconds(), stopSeconds); err != nil {
 					m.statusMsg = fmt.Sprintf("vlc error: %v", err)

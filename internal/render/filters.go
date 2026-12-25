@@ -26,7 +26,7 @@ func BuildFilterGraph(seg Segment, cfg config.Config) (string, error) {
 	}
 
 	clip := seg.Clip
-	clipDuration := float64(clip.DurationSeconds)
+	clipDuration := clip.DurationSeconds
 	if clipDuration <= 0 {
 		return "", fmt.Errorf("clip %s#%d missing duration", clip.ClipType, clip.TypeIndex)
 	}
@@ -106,7 +106,7 @@ func BuildFFmpegCmd(seg Segment, outputPath, videoFilters, audioFilters string, 
 
 	args = append(args,
 		"-i", sourcePath,
-		"-t", strconv.Itoa(duration),
+		"-t", csvplan.FormatDuration(duration),
 		"-vf", videoFilters,
 	)
 
@@ -182,7 +182,8 @@ func buildDrawText(opts drawTextOptions) string {
 	}
 
 	values := []string{
-		fmt.Sprintf("text='%s'", escapeDrawText(opts.Text)),
+		fmt.Sprintf("text=%s", escapeDrawText(opts.Text)),
+		"expansion=none",
 		fmt.Sprintf("fontsize=%d", max(opts.FontSize, 12)),
 		fmt.Sprintf("fontcolor=%s", fallback(opts.FontColor, "white")),
 		fmt.Sprintf("bordercolor=%s", fallback(opts.OutlineColor, "black")),
@@ -308,17 +309,16 @@ func fallback(value, def string) string {
 	return value
 }
 
+// ffmpeg reads the value twice (filtergraph, then drawtext options), so it is escaped twice and left unquoted.
+var (
+	drawTextOptionEscaper = strings.NewReplacer(`\`, `\\`, `'`, `\'`, `:`, `\:`)
+	drawTextGraphEscaper  = strings.NewReplacer(`\`, `\\`, `'`, `\'`, `[`, `\[`, `]`, `\]`, `,`, `\,`, `;`, `\;`)
+)
+
 func escapeDrawText(value string) string {
 	value = strings.ReplaceAll(value, "\r\n", "\n")
 	value = strings.ReplaceAll(value, "\r", "\n")
-
-	const newlinePlaceholder = "\u0000"
-	value = strings.ReplaceAll(value, "\n", newlinePlaceholder)
-
-	value = escapeFilterValueNoQuotes(value)
-	value = strings.ReplaceAll(value, newlinePlaceholder, `\n`)
-	value = strings.ReplaceAll(value, "'", "''")
-	return value
+	return drawTextGraphEscaper.Replace(drawTextOptionEscaper.Replace(value))
 }
 
 func escapeFFmpegPath(value string) string {

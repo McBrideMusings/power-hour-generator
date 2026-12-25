@@ -21,7 +21,7 @@ func TestPresetSongInfoDefaults(t *testing.T) {
 	}
 
 	// Title filter
-	if !strings.Contains(filters[0], "text='Test Song'") {
+	if !strings.Contains(filters[0], "text=Test Song:") {
 		t.Errorf("title filter missing text: %s", filters[0])
 	}
 	if !strings.Contains(filters[0], "fontfile=") {
@@ -32,7 +32,7 @@ func TestPresetSongInfoDefaults(t *testing.T) {
 	}
 
 	// Artist filter should be uppercased
-	if !strings.Contains(filters[1], "text='TEST ARTIST'") {
+	if !strings.Contains(filters[1], "text=TEST ARTIST:") {
 		t.Errorf("artist filter missing uppercased text: %s", filters[1])
 	}
 	if !strings.Contains(filters[1], "fontsize=32") {
@@ -40,7 +40,7 @@ func TestPresetSongInfoDefaults(t *testing.T) {
 	}
 
 	// Number outline layer
-	if !strings.Contains(filters[2], "text='1'") {
+	if !strings.Contains(filters[2], "text=1:") {
 		t.Errorf("number outline filter missing text: %s", filters[2])
 	}
 	if !strings.Contains(filters[2], "fontfile=") {
@@ -48,7 +48,7 @@ func TestPresetSongInfoDefaults(t *testing.T) {
 	}
 
 	// Number fill layer
-	if !strings.Contains(filters[3], "text='1'") {
+	if !strings.Contains(filters[3], "text=1:") {
 		t.Errorf("number fill filter missing text: %s", filters[3])
 	}
 	if !strings.Contains(filters[3], "fontsize=140") {
@@ -96,7 +96,7 @@ func TestPresetDrinkDefaults(t *testing.T) {
 	if !strings.Contains(filters[0], "fontcolor=yellow") {
 		t.Errorf("shadow filter missing yellow color: %s", filters[0])
 	}
-	if !strings.Contains(filters[0], "text='Drink!'") {
+	if !strings.Contains(filters[0], "text=Drink!:") {
 		t.Errorf("shadow filter missing text: %s", filters[0])
 	}
 
@@ -120,7 +120,7 @@ func TestPresetDrinkCustomText(t *testing.T) {
 	if len(filters) != 2 {
 		t.Fatalf("expected 2 filters, got %d", len(filters))
 	}
-	if !strings.Contains(filters[0], "text='Sip!'") {
+	if !strings.Contains(filters[0], "text=Sip!:") {
 		t.Errorf("expected custom text: %s", filters[0])
 	}
 	if !strings.Contains(filters[0], "fontsize=80") {

@@ -11,7 +11,7 @@ Loads plans with the standard column schema:
 | `title` | string | Yes | Song/video title |
 | `artist` | string | Yes | Artist name |
 | `start_time` | string | Yes | Trim start (`H:MM:SS[.ms]` or `M:SS[.ms]`) |
-| `duration` | int | No | Clip length in seconds (falls back to plan default) |
+| `duration` | number | No | Clip length in seconds, rounded to tenths (falls back to plan default) |
 | `name` | string | No | End-credit text |
 | `link` | string | Yes | Media source URL or local file path |
 
@@ -24,7 +24,7 @@ The loader auto-detects CSV vs TSV format based on the delimiter present in the 
 - Errors include row numbers for easy debugging
 - Row order is preserved; 1-based indices are assigned
 - Start time formats are parsed and validated
-- Duration must be a positive integer when present
+- A duration that is not a number above 0 falls back to the plan default (the collection loader reports it as an error instead)
 
 ## Collection Loader (`collection.go`)
 

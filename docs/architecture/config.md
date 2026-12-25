@@ -19,7 +19,7 @@ The config is organized into sections:
 
 ## Defaults
 
-Every field has a built-in default. When `powerhour.yaml` is absent or a field is omitted, defaults apply. The `config show` command displays the fully resolved configuration.
+Every field has a built-in default. When `powerhour.yaml` is absent or a field is omitted, defaults apply. The `powerhour config` command displays the fully resolved configuration.
 
 ## Profiles
 

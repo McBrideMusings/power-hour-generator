@@ -88,7 +88,7 @@ func TestLoadCollectionYAML_BareListBackwardCompat(t *testing.T) {
 		t.Errorf("row 1 start = %v, want 90s", result.Rows[0].Start)
 	}
 	if result.Rows[0].DurationSeconds != 60 {
-		t.Errorf("row 1 duration = %d, want 60", result.Rows[0].DurationSeconds)
+		t.Errorf("row 1 duration = %g, want 60", result.Rows[0].DurationSeconds)
 	}
 	if result.Rows[0].CustomFields["link"] != "https://example.com/video1" {
 		t.Errorf("row 1 CustomFields[link] = %q, want https://example.com/video1", result.Rows[0].CustomFields["link"])
@@ -105,7 +105,7 @@ func TestLoadCollectionYAML_BareListBackwardCompat(t *testing.T) {
 		t.Errorf("row 2 start = %v, want 45s", result.Rows[1].Start)
 	}
 	if result.Rows[1].DurationSeconds != 45 {
-		t.Errorf("row 2 duration = %d, want 45", result.Rows[1].DurationSeconds)
+		t.Errorf("row 2 duration = %g, want 45", result.Rows[1].DurationSeconds)
 	}
 
 	// Verify third row (omits duration, should use DefaultDuration)
@@ -119,6 +119,6 @@ func TestLoadCollectionYAML_BareListBackwardCompat(t *testing.T) {
 		t.Errorf("row 3 start = %v, want 120s", result.Rows[2].Start)
 	}
 	if result.Rows[2].DurationSeconds != 60 {
-		t.Errorf("row 3 duration (should use DefaultDuration) = %d, want 60", result.Rows[2].DurationSeconds)
+		t.Errorf("row 3 duration (should use DefaultDuration) = %g, want 60", result.Rows[2].DurationSeconds)
 	}
 }

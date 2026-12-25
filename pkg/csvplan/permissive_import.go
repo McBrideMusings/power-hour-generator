@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -230,10 +229,10 @@ func buildImportRow(rec []string, index, linkCol, startCol, durationCol int, col
 		}
 	}
 
-	durationSeconds := defaultDuration
+	durationSeconds := float64(defaultDuration)
 	if durationCol >= 0 {
 		if durRaw := get(durationCol); durRaw != "" {
-			if v, err := strconv.Atoi(durRaw); err == nil && v > 0 {
+			if v, err := ParseDuration(durRaw); err == nil {
 				durationSeconds = v
 			}
 		}
@@ -285,7 +284,7 @@ func heuristicRoles(records [][]string) (linkCol, startCol, durationCol int) {
 			if reTimePat.MatchString(v) {
 				timeCounts[i]++
 			}
-			if isSmallInt(v) {
+			if isShortDuration(v) {
 				intCounts[i]++
 			}
 		}
@@ -338,10 +337,10 @@ func colMatchesMajority(records [][]string, col int, re *regexp.Regexp) bool {
 	return total > 0 && matched*2 >= total
 }
 
-// isSmallInt returns true when s is a decimal integer in the range 1–600.
-func isSmallInt(s string) bool {
-	v, err := strconv.Atoi(strings.TrimSpace(s))
-	return err == nil && v >= 1 && v <= 600
+// isShortDuration returns true when s reads as a clip length of at most 600 seconds.
+func isShortDuration(s string) bool {
+	v, err := ParseDuration(s)
+	return err == nil && v <= 600
 }
 
 // bestCol returns the column index with the highest count (ties: lower index wins).

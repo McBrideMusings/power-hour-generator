@@ -52,6 +52,12 @@ func TestKeepDuplicatesThenRemoveOneRowByID(t *testing.T) {
 		t.Fatalf("row not changed\n%s", got)
 	}
 
+	run("set", "--collection", "songs", "--position", "1", "--duration", "4.5", "bbbbbb")
+	got := plan()
+	if strings.Index(got, "bbbbbb") > strings.Index(got, "aaaaaa") || !strings.Contains(got, `duration: "4.5"`) {
+		t.Fatalf("row not moved first with a 4.5 s length\n%s", got)
+	}
+
 	run("remove", "--collection", "songs", "aaaaaa")
 	if got := plan(); strings.Contains(got, "aaaaaa") || !strings.Contains(got, "bbbbbb") {
 		t.Fatalf("wrong row removed\n%s", got)

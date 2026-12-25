@@ -338,7 +338,7 @@ type collectionValidationRow struct {
 	Status       string            `json:"status"`
 	Link         string            `json:"link"`
 	StartTime    string            `json:"start_time"`
-	Duration     int               `json:"duration"`
+	Duration     float64           `json:"duration"`
 	CacheFile    string            `json:"cache_file,omitempty"`
 	ExpectedFile string            `json:"expected_file,omitempty"`
 	ExpectedID   string            `json:"expected_id,omitempty"`

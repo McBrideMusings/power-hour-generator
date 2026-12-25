@@ -88,7 +88,7 @@ func segmentTemplateValues(seg Segment) map[string]string {
 		durationSeconds = row.DurationSeconds
 	}
 	if durationSeconds > 0 {
-		duration = strconv.Itoa(durationSeconds)
+		duration = csvplan.FormatDuration(durationSeconds)
 	}
 
 	start := strings.TrimSpace(row.StartRaw)

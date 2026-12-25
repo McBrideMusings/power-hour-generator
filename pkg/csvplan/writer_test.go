@@ -216,7 +216,7 @@ func TestWriteYAML_RoundTrip(t *testing.T) {
 		t.Errorf("row 2 link = %q", result.Rows[1].Link)
 	}
 	if result.Rows[1].DurationSeconds != 45 {
-		t.Errorf("row 2 duration = %d, want 45", result.Rows[1].DurationSeconds)
+		t.Errorf("row 2 duration = %g, want 45", result.Rows[1].DurationSeconds)
 	}
 
 	// Verify columns are preserved.
@@ -289,7 +289,7 @@ rows:
 		t.Fatalf("start_time = %q, want 0:00", got)
 	}
 	if got := result.Rows[0].DurationSeconds; got != 5 {
-		t.Fatalf("duration = %d, want 5", got)
+		t.Fatalf("duration = %g, want 5", got)
 	}
 	if got := result.Rows[0].CustomFields["duration"]; got != "5" {
 		t.Fatalf("duration field = %q, want 5", got)

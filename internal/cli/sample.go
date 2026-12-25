@@ -180,7 +180,7 @@ func runSample(cmd *cobra.Command, args []string) error {
 
 	// If the time arg is an overlay name, resolve it to a timestamp.
 	if isOverlayName {
-		clipDur := float64(targetClip.Clip.DurationSeconds)
+		clipDur := targetClip.Clip.DurationSeconds
 		if clipDur <= 0 {
 			clipDur = 60
 		}
@@ -236,7 +236,7 @@ func runSample(cmd *cobra.Command, args []string) error {
 func findClipAtTime(timeline []render.TimelineClip, absoluteTime float64) (render.TimelineClip, float64, error) {
 	var cumulative float64
 	for _, tc := range timeline {
-		duration := float64(tc.CollectionClip.Clip.DurationSeconds)
+		duration := tc.CollectionClip.Clip.DurationSeconds
 		if duration <= 0 {
 			duration = 60 // fallback
 		}

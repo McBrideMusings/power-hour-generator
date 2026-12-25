@@ -113,7 +113,7 @@ func TestBuildCollectionRowUsesSchemaDefaults(t *testing.T) {
 		t.Fatalf("StartRaw = %q, want 0:00", row.StartRaw)
 	}
 	if row.DurationSeconds != 5 {
-		t.Fatalf("DurationSeconds = %d, want 5", row.DurationSeconds)
+		t.Fatalf("DurationSeconds = %g, want 5", row.DurationSeconds)
 	}
 	if row.CustomFields["duration"] != "5" {
 		t.Fatalf("duration field = %q, want 5", row.CustomFields["duration"])

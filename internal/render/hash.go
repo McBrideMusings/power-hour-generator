@@ -19,7 +19,7 @@ type fieldEntry struct {
 type segmentInput struct {
 	Link            string                `json:"link"`
 	StartRaw        string                `json:"start_raw"`
-	DurationSeconds int                   `json:"duration_seconds"`
+	DurationSeconds float64               `json:"duration_seconds"`
 	Title           string                `json:"title"`
 	Artist          string                `json:"artist"`
 	Name            string                `json:"name"`
@@ -65,7 +65,7 @@ func SegmentInputHash(seg Segment, filenameTemplate string) string {
 		Template:        filenameTemplate,
 	}
 	if seg.Clip.PlaybackPosition > 0 &&
-		OverlaysDependOnIndex(seg.Overlays, seg.Clip.Row, float64(seg.Clip.DurationSeconds)) {
+		OverlaysDependOnIndex(seg.Overlays, seg.Clip.Row, seg.Clip.DurationSeconds) {
 		input.PlaybackPosition = seg.Clip.PlaybackPosition
 	}
 	return HashJSON(input)

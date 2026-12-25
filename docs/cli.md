@@ -28,8 +28,10 @@ go run ./cmd/powerhour check --project <dir> [--strict]
 
 Show each row's cache and render state, then the timeline in playback order. In `--json`, each `timeline` entry carries its slot's lock, the clip's title, artist, start and length, its rendered segment's path and the path of its full source video.
 
+`--collection` checks only that collection's rows and leaves out the timeline. In `--json`, each row carries its id and length; a row whose segment file is still under its old position name reads as rendered, with that file in `rendered_path`.
+
 ```bash
-powerhour status --project <dir> [--json]
+powerhour status --project <dir> [--json] [--collection <name>]
 go run ./cmd/powerhour status --project <dir> [--json]
 ```
 
@@ -40,6 +42,12 @@ Print the effective configuration (defaults applied) as YAML.
 ```bash
 powerhour config --project <dir>
 go run ./cmd/powerhour config --project <dir>
+```
+
+With a collection name it shows that collection's default length, fade and drink overlay values, and the flags change them. `--overlay` can be repeated, and an empty value goes back to the built-in default. The length is written to the plan file's `defaults`; fade and overlay are written to `powerhour.yaml`, keeping its comments.
+
+```bash
+powerhour config --project <dir> interstitials --duration 6 --overlay text=Cheers! --overlay size=120
 ```
 
 ### `powerhour add`
@@ -69,7 +77,7 @@ Rows whose link is already in the collection are skipped; `--keep-duplicates` ad
 
 ### `powerhour set`
 
-Change one row's start time, length in whole seconds, or label.
+Change one row's start time, length in seconds (tenths allowed), label, or place in its plan. `--position 1` moves the row first; a saved playback order follows for a `repeat` collection, and its locked slots stay.
 
 ```bash
 powerhour set --project <dir> --collection interstitials --start 0:47:47.2 --duration 7 227f88

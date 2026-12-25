@@ -43,7 +43,7 @@ func TestLoadCSVValid(t *testing.T) {
 		t.Errorf("unexpected start duration: got %v want %v", row.Start, wantStart)
 	}
 	if row.DurationSeconds != 60 {
-		t.Errorf("unexpected duration: got %d", row.DurationSeconds)
+		t.Errorf("unexpected duration: got %g", row.DurationSeconds)
 	}
 	if row.Name != "Friend" {
 		t.Errorf("unexpected name: %q", row.Name)
@@ -196,7 +196,7 @@ func TestLoadTrimsTrailingColumns(t *testing.T) {
 	}
 	row := rows[0]
 	if row.DurationSeconds != 60 {
-		t.Fatalf("unexpected duration: got %d", row.DurationSeconds)
+		t.Fatalf("unexpected duration: got %g", row.DurationSeconds)
 	}
 	if row.Link != "https://example.com/watch?v=1" {
 		t.Fatalf("unexpected link: %q", row.Link)
@@ -238,7 +238,7 @@ func TestLoadWithHeaderAliases(t *testing.T) {
 		t.Fatalf("unexpected artist: %q", row.Artist)
 	}
 	if row.DurationSeconds != 60 {
-		t.Fatalf("unexpected duration: got %d", row.DurationSeconds)
+		t.Fatalf("unexpected duration: got %g", row.DurationSeconds)
 	}
 	if row.Link != "https://example.com/watch?v=2" {
 		t.Fatalf("unexpected link: %q", row.Link)
@@ -263,7 +263,7 @@ func TestLoadDefaultsDurationWhenHeaderMissing(t *testing.T) {
 		t.Fatalf("expected 1 row, got %d", len(rows))
 	}
 	if rows[0].DurationSeconds != 75 {
-		t.Fatalf("expected default duration 75, got %d", rows[0].DurationSeconds)
+		t.Fatalf("expected default duration 75, got %g", rows[0].DurationSeconds)
 	}
 }
 
@@ -285,7 +285,7 @@ func TestLoadUsesDefaultDurationWhenBlank(t *testing.T) {
 		t.Fatalf("expected 1 row, got %d", len(rows))
 	}
 	if rows[0].DurationSeconds != 90 {
-		t.Fatalf("expected fallback duration 90, got %d", rows[0].DurationSeconds)
+		t.Fatalf("expected fallback duration 90, got %g", rows[0].DurationSeconds)
 	}
 }
 
@@ -306,7 +306,7 @@ func TestLoadDefaultsToSixtySecondsWhenUnset(t *testing.T) {
 		t.Fatalf("expected 1 row, got %d", len(rows))
 	}
 	if rows[0].DurationSeconds != 60 {
-		t.Fatalf("expected default duration 60, got %d", rows[0].DurationSeconds)
+		t.Fatalf("expected default duration 60, got %g", rows[0].DurationSeconds)
 	}
 }
 

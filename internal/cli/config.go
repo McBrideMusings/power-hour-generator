@@ -30,14 +30,6 @@ var (
 	reBool     = regexp.MustCompile(`^(true|false|yes|no|on|off)$`)
 )
 
-func newConfigCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "config",
-		Short: "Print the effective configuration",
-		RunE:  runConfigShow,
-	}
-}
-
 func runConfigShow(cmd *cobra.Command, _ []string) error {
 	pp, err := paths.Resolve(projectDir)
 	if err != nil {

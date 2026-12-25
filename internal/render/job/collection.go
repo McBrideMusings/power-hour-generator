@@ -435,7 +435,7 @@ func RunCollectionJob(ctx context.Context, p CollectionJobParams) (CollectionJob
 					InputHash:  state.SegmentInputHash(seg, filenameTemplate),
 					RenderedAt: time.Now(),
 					SourcePath: seg.CachedPath,
-					DurationS:  float64(seg.Clip.DurationSeconds),
+					DurationS:  seg.Clip.DurationSeconds,
 					OutputPath: seg.OutputPath,
 				}
 			}

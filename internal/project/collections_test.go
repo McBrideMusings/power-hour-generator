@@ -199,7 +199,7 @@ func TestLoadCollections_SingleFile(t *testing.T) {
 			t.Errorf("Link = %q, want %q", row.Link, filePath)
 		}
 		if row.DurationSeconds != 90 {
-			t.Errorf("DurationSeconds = %d, want 90", row.DurationSeconds)
+			t.Errorf("DurationSeconds = %g, want 90", row.DurationSeconds)
 		}
 		if row.Start != 0 {
 			t.Errorf("Start = %v, want 0", row.Start)
@@ -226,7 +226,7 @@ func TestLoadCollections_SingleFile(t *testing.T) {
 
 		row := colls["opening"].Rows[0]
 		if row.DurationSeconds != 0 {
-			t.Errorf("DurationSeconds = %d, want 0 (full video)", row.DurationSeconds)
+			t.Errorf("DurationSeconds = %g, want 0 (full video)", row.DurationSeconds)
 		}
 	})
 }

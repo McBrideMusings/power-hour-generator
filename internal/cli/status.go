@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -23,42 +24,50 @@ import (
 	"powerhour/pkg/csvplan"
 )
 
+var statusCollection string
+
 func newStatusCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show project status with per-row cache and render state",
 		RunE:  runStatus,
 	}
+	cmd.Flags().StringVar(&statusCollection, "collection", "", "Check only this collection's rows; leaves out the timeline")
 	return cmd
 }
 
 // timelineEntryOutput is the JSON-serializable form of a resolved timeline entry.
 type timelineEntryOutput struct {
-	Sequence     int    `json:"sequence"`
-	Collection   string `json:"collection"`
-	Index        int    `json:"index"`
-	SegmentPath  string `json:"segment_path"`
-	SourceFile   string `json:"source_file,omitempty"` // set for inline file entries
-	StoredHash   string `json:"stored_hash,omitempty"`
-	ComputedHash string `json:"computed_hash,omitempty"`
-	Locked       bool   `json:"locked"`
-	SourcePath   string `json:"source_path,omitempty"` // the full video on disk, when there is one
-	RowID        string `json:"row_id,omitempty"`      // this and the rest: collection entries only
-	Selection    string `json:"selection,omitempty"`   // "repeat": the row may play in many slots
-	Title        string `json:"title,omitempty"`
-	Artist       string `json:"artist,omitempty"`
-	Name         string `json:"name,omitempty"`
-	Link         string `json:"link,omitempty"`
-	StartTime    string `json:"start_time,omitempty"`
-	Duration     int    `json:"duration,omitempty"`
-	CacheStatus  string `json:"cache_status,omitempty"`
-	RenderStatus string `json:"render_status,omitempty"`
+	Sequence     int     `json:"sequence"`
+	Collection   string  `json:"collection"`
+	Index        int     `json:"index"`
+	SegmentPath  string  `json:"segment_path"`
+	SourceFile   string  `json:"source_file,omitempty"` // set for inline file entries
+	StoredHash   string  `json:"stored_hash,omitempty"`
+	ComputedHash string  `json:"computed_hash,omitempty"`
+	Locked       bool    `json:"locked"`
+	SourcePath   string  `json:"source_path,omitempty"` // the full video on disk, when there is one
+	RowID        string  `json:"row_id,omitempty"`      // this and the rest: collection entries only
+	Selection    string  `json:"selection,omitempty"`   // "repeat": the row may play in many slots
+	Title        string  `json:"title,omitempty"`
+	Artist       string  `json:"artist,omitempty"`
+	Name         string  `json:"name,omitempty"`
+	Link         string  `json:"link,omitempty"`
+	StartTime    string  `json:"start_time,omitempty"`
+	Duration     float64 `json:"duration,omitempty"`
+	CacheStatus  string  `json:"cache_status,omitempty"`
+	RenderStatus string  `json:"render_status,omitempty"`
 }
 
 // rowStatus captures per-row cache and render status.
 type rowStatus struct {
-	Collection   string `json:"collection"`
-	Index        int    `json:"index"`
+	Collection string  `json:"collection"`
+	Index      int     `json:"index"`
+	RowID      string  `json:"id,omitempty"`
+	Duration   float64 `json:"duration,omitempty"`
+	// RenderedPath is the file that holds the render when it is not SegmentPath:
+	// the row moved, and the next render renames it.
+	RenderedPath string `json:"rendered_path,omitempty"`
 	Title        string `json:"title"`
 	CacheStatus  string `json:"cache_status"`
 	RenderStatus string `json:"render_status"`
@@ -139,11 +148,21 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	rows, summaries := buildRowStatuses(pp, cfg, idx, rs, collections, playback.NewPositionIndex(order, collections), tmpl)
+	// Rows are checked against their files, which is slow for a whole show on a
+	// network share; the timeline needs every row, so a filtered run has none.
+	checked := collections
+	if statusCollection != "" {
+		coll, ok := collections[statusCollection]
+		if !ok {
+			return fmt.Errorf("collection %q not found", statusCollection)
+		}
+		checked = map[string]project.Collection{statusCollection: coll}
+	}
+	rows, summaries := buildRowStatuses(pp, cfg, idx, rs, checked, playback.NewPositionIndex(order, collections), tmpl)
 
 	// Resolve timeline
 	var timelineEntries []timelineEntryOutput
-	hasTimeline := len(cfg.Timeline.Sequence) > 0
+	hasTimeline := len(cfg.Timeline.Sequence) > 0 && statusCollection == ""
 
 	if hasTimeline {
 		placements, err := playback.Placements(order, cfg, collections)
@@ -196,7 +215,7 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 				}
 			} else {
 				r := rowOf[fmt.Sprintf("%s/%d", e.Collection, e.RowIndex)]
-				out.SegmentPath, out.SourcePath = r.SegmentPath, r.SourcePath
+				out.SegmentPath, out.SourcePath = cmp.Or(r.RenderedPath, r.SegmentPath), r.SourcePath
 				out.CacheStatus, out.RenderStatus = r.CacheStatus, r.RenderStatus
 				row := collections[e.Collection].Rows[e.RowIndex-1].ToRow()
 				out.Selection = string(cfg.Collections[e.Collection].SelectionValue())
@@ -230,7 +249,7 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 		return nil
 	}
 
-	printStatusResult(pp.Root, collections, summaries, rows, timelineEntries)
+	printStatusResult(pp.Root, checked, summaries, rows, timelineEntries)
 	return nil
 }
 
@@ -321,6 +340,7 @@ func buildRowStatuses(pp paths.ProjectPaths, cfg config.Config, idx *cache.Index
 			// Render status
 			renderStatus := "missing"
 			renderReason := ""
+			renderedPath := ""
 			currentHash := state.SegmentInputHash(seg, tmpl)
 			storedHash := ""
 			if prior, exists := rs.Segments[state.SegmentKey(seg)]; exists {
@@ -333,8 +353,11 @@ func buildRowStatuses(pp paths.ProjectPaths, cfg config.Config, idx *cache.Index
 						renderStatus = "stale"
 						renderReason = "input changed"
 					} else if _, err := os.Stat(seg.OutputPath); os.IsNotExist(err) {
-						renderStatus = "stale"
-						renderReason = "output missing"
+						if _, err := os.Stat(prior.OutputPath); err == nil {
+							renderStatus, renderReason, renderedPath = "rendered", "moved", prior.OutputPath
+						} else {
+							renderStatus, renderReason = "stale", "output missing"
+						}
 					} else {
 						renderStatus = "rendered"
 					}
@@ -364,6 +387,9 @@ func buildRowStatuses(pp paths.ProjectPaths, cfg config.Config, idx *cache.Index
 			allRows = append(allRows, rowStatus{
 				Collection:   collName,
 				Index:        r.Index,
+				RowID:        r.RowID,
+				Duration:     r.DurationSeconds,
+				RenderedPath: renderedPath,
 				Title:        title,
 				CacheStatus:  cacheStatus,
 				RenderStatus: renderStatus,

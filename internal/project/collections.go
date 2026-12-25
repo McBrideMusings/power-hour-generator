@@ -62,7 +62,7 @@ func (r *CollectionResolver) LoadCollections() (map[string]Collection, error) {
 				Link:            filePath,
 				StartRaw:        "0:00",
 				Start:           0,
-				DurationSeconds: collCfg.Duration,
+				DurationSeconds: float64(collCfg.Duration),
 				CustomFields:    map[string]string{},
 			}}
 			collections[name] = Collection{

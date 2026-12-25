@@ -33,8 +33,7 @@ Currently implemented commands cover project scaffolding, validation, cache popu
 
 - `powerhour init --project <dir> [--plan-format yaml|csv|tsv]` – create the project directory, default config, and starter collection plan files. YAML is the default storage format.
 - `powerhour check --project <dir> [--strict]` – verify configuration and external tool availability (fails on missing tools when `--strict` is set).
-- `powerhour config show --project <dir>` – print the effective configuration (defaults applied) as YAML.
-- `powerhour config edit --project <dir>` – open the project configuration in `$EDITOR`, creating a starter file when missing.
+- `powerhour config --project <dir>` – print the effective configuration (defaults applied) as YAML.
 - `powerhour status --project <dir> [--json]` – print the parsed song plan and any validation issues.
 - `powerhour fetch --project <dir> [--force] [--reprobe] [--no-download] [--no-progress] [--index <n|n-m>] [--json]` – match existing cache files and download or copy missing sources, refreshing probe metadata. Optional flags: `--force` re-downloads even when cached, `--reprobe` runs ffprobe on cached files, `--no-download` skips new downloads and only reindexes existing files, `--no-progress` disables the interactive progress table, `--index` limits work to specific 1-based plan rows (single values or ranges, repeatable), and `--json` emits machine-readable output.
 - `powerhour validate filenames --project <dir> [--index <n>] [--json]` – audit cached source filenames against the active template, renaming cached files that no longer match. Repeat `--index` to target specific rows.
@@ -49,7 +48,8 @@ Currently implemented commands cover project scaffolding, validation, cache popu
 - `powerhour convert --project <dir> [--output <path>] [--dry-run]` – convert a CSV/TSV plan file to YAML format with permissive column detection.
 - `powerhour add --project <dir> --collection <name> [--file <path>] [text]` – add a single URL/path row or append YAML, CSV, or TSV rows into an existing collection. Without `text` or `--file`, reads the input block from stdin. Rows whose link is already there are skipped unless `--keep-duplicates` is given.
 - `powerhour remove --project <dir> --collection <name> <row-id>` – remove one row from a collection by its id.
-- `powerhour set --project <dir> --collection <name> [--start <time>] [--duration <seconds>] [--label <text>] <row-id>` – change one row.
+- `powerhour set --project <dir> --collection <name> [--start <time>] [--duration <seconds>] [--label <text>] [--position <n>] <row-id>` – change or move one row.
+- `powerhour config --project <dir> <collection> [--duration <seconds>] [--fade <seconds>] [--overlay key=value]... [--json]` – show or change one collection's default length, fade and overlay text and style.
 - `powerhour cache add <file-or-id> [--url <url>] [--title "..."] [--artist "..."] [--dry-run] [--no-probe]` – register a local video file or download by YouTube ID into the project cache. The positional argument can be a local file path, a yt-dlp-style filename, or a bare YouTube ID. URLs are auto-detected or supplied via `--url`. Useful for age-restricted or geo-blocked content that yt-dlp cannot fetch automatically.
 
 The global `--json` flag applies to every command for machine-readable output when supported.
@@ -70,7 +70,7 @@ The CSV (or TSV) columns are ordered by playback index:
 - `title` (string) – Song or video title.
 - `artist` (string) – Artist name.
 - `start_time` (string) – `H:MM:SS[.ms]` or `M:SS[.ms]` trim start.
-- `duration` (int) – Clip length in seconds.
+- `duration` (number) – Clip length in seconds, to tenths (`4.5`).
 - `name` (string, optional) – End-credit text to display near clip end.
 - `link` (string) – Media source URL or local file path.
 

@@ -25,7 +25,7 @@ func TestImportFromCSVHeuristics(t *testing.T) {
 		link            string
 		startRaw        string
 		start           time.Duration
-		durationSeconds int
+		durationSeconds float64
 		customFields    map[string]string
 	}
 
@@ -203,7 +203,7 @@ func TestImportFromCSVHeuristics(t *testing.T) {
 					t.Errorf("row %d: Start = %v, want %v", i, row.Start, w.start)
 				}
 				if row.DurationSeconds != w.durationSeconds {
-					t.Errorf("row %d: DurationSeconds = %d, want %d", i, row.DurationSeconds, w.durationSeconds)
+					t.Errorf("row %d: DurationSeconds = %g, want %g", i, row.DurationSeconds, w.durationSeconds)
 				}
 				if !reflect.DeepEqual(row.CustomFields, w.customFields) {
 					t.Errorf("row %d: CustomFields = %#v, want %#v", i, row.CustomFields, w.customFields)
@@ -237,7 +237,7 @@ func TestImportFromCSVLinkColumnOverride(t *testing.T) {
 	wantLink := []string{"https://example.com/1", "https://example.com/2"}
 	wantStartRaw := []string{"0:10", "1:00"}
 	wantStart := []time.Duration{10 * time.Second, 60 * time.Second}
-	wantDuration := []int{45, 30}
+	wantDuration := []float64{45, 30}
 
 	for i, row := range rows {
 		if row.Link != wantLink[i] {
@@ -250,7 +250,7 @@ func TestImportFromCSVLinkColumnOverride(t *testing.T) {
 			t.Errorf("row %d: Start = %v, want %v", i, row.Start, wantStart[i])
 		}
 		if row.DurationSeconds != wantDuration[i] {
-			t.Errorf("row %d: DurationSeconds = %d, want %d", i, row.DurationSeconds, wantDuration[i])
+			t.Errorf("row %d: DurationSeconds = %g, want %g", i, row.DurationSeconds, wantDuration[i])
 		}
 	}
 }

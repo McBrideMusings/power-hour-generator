@@ -932,7 +932,7 @@ func looksLikeURL(value string) bool {
 func filenameTemplateValues(row csvplan.Row, src sourceInfo, key, shortHash string) (map[string]string, map[string]string) {
 	duration := ""
 	if row.DurationSeconds > 0 {
-		duration = strconv.Itoa(row.DurationSeconds)
+		duration = csvplan.FormatDuration(row.DurationSeconds)
 	}
 
 	indexPadded := fmt.Sprintf("%03d", row.Index)

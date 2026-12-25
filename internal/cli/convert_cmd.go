@@ -90,7 +90,7 @@ func printConvertDryRun(cmd *cobra.Command, rows []csvplan.CollectionRow) {
 	cmd.Println("Detected columns:")
 	cmd.Printf("  link      = %s\n", truncate(first.Link, 60))
 	cmd.Printf("  start_time = %s\n", first.StartRaw)
-	cmd.Printf("  duration  = %d\n", first.DurationSeconds)
+	cmd.Printf("  duration  = %g\n", first.DurationSeconds)
 
 	// Show other fields.
 	for k, v := range first.CustomFields {
@@ -103,7 +103,7 @@ func printConvertDryRun(cmd *cobra.Command, rows []csvplan.CollectionRow) {
 	limit := min(len(rows), 3)
 	cmd.Printf("\nSample rows (%d of %d):\n", limit, len(rows))
 	for _, row := range rows[:limit] {
-		cmd.Printf("  [%d] link=%s start=%s duration=%d\n",
+		cmd.Printf("  [%d] link=%s start=%s duration=%g\n",
 			row.Index, truncate(row.Link, 50), row.StartRaw, row.DurationSeconds)
 	}
 }

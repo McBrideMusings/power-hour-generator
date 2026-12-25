@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -411,7 +412,7 @@ func (v timelineView) entryDuration(e project.TimelineEntry) int {
 	if c, ok := v.collections[e.Collection]; ok && e.Index >= 1 && e.Index <= len(c.Rows) {
 		row := c.Rows[e.Index-1]
 		if row.DurationSeconds > 0 {
-			return row.DurationSeconds
+			return int(math.Round(row.DurationSeconds))
 		}
 		return c.Config.Duration
 	}

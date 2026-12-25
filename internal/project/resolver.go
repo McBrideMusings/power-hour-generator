@@ -41,7 +41,7 @@ type Clip struct {
 	Row              csvplan.Row
 	SourceKind       ClipSourceKind
 	MediaPath        string
-	DurationSeconds  int
+	DurationSeconds  float64
 	FadeInSeconds    float64
 	FadeOutSeconds   float64
 }

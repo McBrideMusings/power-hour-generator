@@ -92,7 +92,7 @@ type Row struct {
 	Artist          string
 	StartRaw        string
 	Start           time.Duration
-	DurationSeconds int
+	DurationSeconds float64
 	Name            string
 	Link            string
 	CustomFields    map[string]string // Dynamic fields from CSV headers
@@ -330,7 +330,7 @@ func parseRecord(record []string, header map[string]int, index, line int, opts O
 		}
 	}
 
-	durationSeconds := opts.DefaultDuration
+	durationSeconds := float64(opts.DefaultDuration)
 	if durationSeconds <= 0 {
 		durationSeconds = 60
 	}
@@ -338,8 +338,8 @@ func parseRecord(record []string, header map[string]int, index, line int, opts O
 	if _, hasDuration := header["duration"]; hasDuration {
 		durationRaw := get("duration")
 		if strings.TrimSpace(durationRaw) != "" {
-			value, err := strconv.Atoi(durationRaw)
-			if err == nil && value > 0 {
+			value, err := ParseDuration(durationRaw)
+			if err == nil {
 				durationSeconds = value
 			}
 			// If invalid or <= 0, keep the default duration (no error)

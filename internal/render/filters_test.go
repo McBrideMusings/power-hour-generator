@@ -32,12 +32,12 @@ func TestBuildFilterGraphIncludesOverlays(t *testing.T) {
 		"fps=30",
 		"fade=t=in",
 		"fade=t=out",
-		"drawtext=text='Don''t Stop\\, Believin''",
-		"drawtext=text='JOURNEY'",
+		`drawtext=text=Don\\\'t Stop\, Believin\\\':expansion=none`,
+		"drawtext=text=JOURNEY:",
 		"enable='between(t\\,0\\,4)'",
 		"alpha='if(lt(t\\,0)",
-		"drawtext=text='Credit\\: O''Brien'",
-		"drawtext=text='1'",
+		`drawtext=text=Credit\\: O\\\'Brien:`,
+		"drawtext=text=1:",
 		"fontfile='",
 	}
 
@@ -64,8 +64,8 @@ func TestBuildAudioFilters(t *testing.T) {
 }
 
 func TestEscapeDrawText(t *testing.T) {
-	input := "Line 1\nIt's: great, ok\\"
-	want := "Line 1\\nIt''s\\: great\\, ok\\\\"
+	input := "Line 1\r\nIt's: 100%, ok\\"
+	want := "Line 1\n" + `It\\\'s\\: 100%\, ok\\\\`
 
 	if got := escapeDrawText(input); got != want {
 		t.Fatalf("escapeDrawText(%q) = %q; want %q", input, got, want)

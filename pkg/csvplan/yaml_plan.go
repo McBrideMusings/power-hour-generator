@@ -236,21 +236,11 @@ func parseYAMLRow(raw map[string]any, defaults map[string]string, index int, opt
 		}
 	}
 
-	durationSeconds := opts.DefaultDuration
+	durationSeconds := float64(opts.DefaultDuration)
 	if durRaw := strings.TrimSpace(fields[opts.DurationHeader]); durRaw != "" {
-		v, err := strconv.Atoi(durRaw)
+		v, err := ParseDuration(durRaw)
 		if err != nil {
-			errs = append(errs, ValidationError{
-				Line:    index,
-				Field:   opts.DurationHeader,
-				Message: "duration must be an integer",
-			})
-		} else if v <= 0 {
-			errs = append(errs, ValidationError{
-				Line:    index,
-				Field:   opts.DurationHeader,
-				Message: "duration must be greater than 0",
-			})
+			errs = append(errs, ValidationError{Line: index, Field: opts.DurationHeader, Message: err.Error()})
 		} else {
 			durationSeconds = v
 		}
