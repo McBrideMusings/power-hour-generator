@@ -5,6 +5,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"powerhour/internal/config"
+	"powerhour/internal/project"
+	"powerhour/pkg/csvplan"
 )
 
 func TestGroupsSplitTheSongsAndKeepClips(t *testing.T) {
@@ -69,6 +73,25 @@ timeline:
 	run("set", "christmas=3", "newyear")
 	check("christmas songs 1-3 1 clips", "newyear songs 4-4 1 clips")
 
+	// A new group takes the old name, but not the plan the renamed group kept.
+	run("set", "christmas=1", "newyear=20", "interstitials")
+	// A configured end past the last song is reported as written.
+	check("christmas songs 1-1 1 clips", "newyear songs 2-4 1 clips", "interstitials songs 0-0 0 clips")
+	if got := run(); !strings.Contains(got, "christmas") {
+		t.Fatal(got)
+	}
+	_, cfg, collections, err := loadGroupProject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups, err := listGroups(cfg, collections)
+	if err != nil || groups[1].Until != "20" {
+		t.Fatalf("want the second group to end at 20: %+v %v", groups, err)
+	}
+	if cfg.Collections["interstitials"].Plan == cfg.Collections["christmas"].Plan {
+		t.Fatal("two groups share a plan file")
+	}
+
 	data, _ := os.ReadFile(filepath.Join(dir, "powerhour.yaml"))
 	if !strings.Contains(string(data), "# the show") {
 		t.Errorf("comment lost:\n%s", data)
@@ -79,5 +102,20 @@ timeline:
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	if err := cmd.Execute(); err == nil {
 		t.Error("removing a group that still has a clip must fail")
+	}
+}
+
+func TestGroupsListACollectionSplitAroundAnIntermissionOnce(t *testing.T) {
+	cfg := config.Config{}
+	il := &config.InterleaveConfig{Collection: "breaks", Every: 1, Placement: "between"}
+	cfg.Timeline.Sequence = []config.SequenceEntry{
+		{Collection: "songs", Slice: "start:2", Interleave: il},
+		{File: "intermission.mp4"},
+		{Collection: "songs", Interleave: il},
+	}
+	collections := map[string]project.Collection{"songs": {Rows: make([]csvplan.CollectionRow, 4)}, "breaks": {Rows: make([]csvplan.CollectionRow, 1)}}
+	got, err := listGroups(cfg, collections)
+	if err != nil || len(got) != 1 || got[0].From != 1 || got[0].To != 4 || got[0].Until != "" {
+		t.Fatalf("got %+v %v", got, err)
 	}
 }

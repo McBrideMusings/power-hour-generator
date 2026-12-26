@@ -139,6 +139,9 @@ func groupEntries(cfg config.Config) (string, []int, error) {
 	return primary, at, nil
 }
 
+// listGroups returns one group per interleaved collection, in the order they
+// first play. A collection with several entries (a show split around an
+// intermission) is one group covering all of them.
 func listGroups(cfg config.Config, collections map[string]project.Collection) ([]groupOutput, error) {
 	_, at, err := groupEntries(cfg)
 	if err != nil {
@@ -155,28 +158,45 @@ func listGroups(cfg config.Config, collections map[string]project.Collection) ([
 		}
 	}
 	out := []groupOutput{}
-	done := 0
+	index := map[string]int{}
+	// done counts the songs played; asked counts where the config says each
+	// entry ends, which stays put while songs are still being added.
+	done, asked := 0, 0
 	for n, i := range at {
 		e := cfg.Timeline.Sequence[i]
+		from, to := done+1, done+songs[i]
+		done = to
+		_, end, _ := strings.Cut(e.Slice, ":")
+		until := strconv.Itoa(done)
+		if count, err := strconv.Atoi(end); err == nil && count > 0 {
+			asked += count
+			until = strconv.Itoa(asked)
+		} else {
+			asked = done
+			if n == 0 && strings.HasSuffix(end, "%") {
+				until = end
+			}
+		}
 		if e.Interleave == nil {
 			continue
 		}
-		g := groupOutput{Name: e.Interleave.Collection, Clips: len(collections[e.Interleave.Collection].Rows)}
+		name := e.Interleave.Collection
+		g, seen := index[name]
+		if !seen {
+			g = len(out)
+			index[name] = g
+			out = append(out, groupOutput{Name: name, Clips: len(collections[name].Rows)})
+		}
 		if songs[i] > 0 {
-			g.From, g.To = done+1, done+songs[i]
-		}
-		done += songs[i]
-		if n < len(at)-1 {
-			_, end, _ := strings.Cut(e.Slice, ":")
-			if n == 0 && strings.HasSuffix(end, "%") {
-				g.Until = end
-			} else if count, err := strconv.Atoi(end); err == nil && n == 0 {
-				g.Until = strconv.Itoa(count)
-			} else {
-				g.Until = strconv.Itoa(done)
+			if out[g].From == 0 {
+				out[g].From = from
 			}
+			out[g].To = to
 		}
-		out = append(out, g)
+		out[g].Until = ""
+		if n < len(at)-1 {
+			out[g].Until = until
+		}
 	}
 	return out, nil
 }
@@ -275,6 +295,28 @@ func setGroups(pp paths.ProjectPaths, cfg config.Config, collections map[string]
 		return fmt.Errorf("collection %q is defined outside %s: add the group there by hand", template.Collection, filepath.Base(pp.ConfigFile))
 	}
 	source := collections[template.Collection]
+	base := filepath.Dir(pp.ConfigFile)
+	// Two collections on one plan file, or one segment folder, overwrite each
+	// other, so a new group takes names nothing else holds.
+	plans := map[string]bool{pp.ConfigFile: true, playback.Path(pp.Root): true}
+	folders := map[string]bool{}
+	for name, c := range cfg.Collections {
+		if c.Plan != "" {
+			plans[filepath.Join(base, c.Plan)] = true
+		}
+		dir := c.OutputDir
+		if dir == "" {
+			dir = name
+		}
+		folders[dir] = true
+	}
+	free := func(name string, taken func(string) bool) string {
+		out := name
+		for n := 2; taken(out); n++ {
+			out = name + "-" + strconv.Itoa(n)
+		}
+		return out
+	}
 	var newPlans []string
 	for _, s := range specs {
 		if old[s.name] {
@@ -284,11 +326,16 @@ func setGroups(pp paths.ProjectPaths, cfg config.Config, collections map[string]
 		if err != nil {
 			return err
 		}
-		plan := s.name + ".yaml"
+		plan := free(s.name, func(n string) bool {
+			path := filepath.Join(base, n+".yaml")
+			return plans[path] || (fileExists(path) && !isClipPlan(path))
+		}) + ".yaml"
+		dir := free(s.name, func(n string) bool { return folders[n] })
+		plans[filepath.Join(base, plan)], folders[dir] = true, true
 		setYAMLValue(node, []string{"plan"}, plan)
-		setYAMLValue(node, []string{"output_dir"}, s.name)
+		setYAMLValue(node, []string{"output_dir"}, dir)
 		colls.Content = append(colls.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: s.name}, node)
-		newPlans = append(newPlans, filepath.Join(filepath.Dir(pp.ConfigFile), plan))
+		newPlans = append(newPlans, filepath.Join(base, plan))
 	}
 	for name := range old {
 		if !seen[name] {
@@ -296,52 +343,62 @@ func setGroups(pp paths.ProjectPaths, cfg config.Config, collections map[string]
 		}
 	}
 
-	entry := func(i int) config.SequenceEntry {
-		first := sequence[at[0]]
-		il := *template
-		il.Collection = specs[i].name
-		return config.SequenceEntry{Collection: primary, Interleave: &il, Fade: first.Fade, FadeIn: first.FadeIn, FadeOut: first.FadeOut}
+	// A group keeps its own entry, with its settings and comments. A new one
+	// takes over the entry standing where it goes, or copies the first.
+	entries := map[string]*yaml.Node{}
+	used := map[*yaml.Node]bool{}
+	for _, i := range at {
+		if il := sequence[i].Interleave; il != nil && entries[il.Collection] == nil {
+			entries[il.Collection] = seqNode.Content[i]
+		}
+	}
+	nodes := make([]*yaml.Node, len(specs))
+	for i, s := range specs {
+		if node := entries[s.name]; node != nil {
+			nodes[i], used[node] = node, true
+		}
+	}
+	for i := range specs {
+		if nodes[i] != nil {
+			continue
+		}
+		if inPlace && !used[seqNode.Content[at[i]]] {
+			nodes[i] = seqNode.Content[at[i]]
+		} else if nodes[i], err = cloneYAML(seqNode.Content[at[0]]); err != nil {
+			return err
+		}
+		used[nodes[i]] = true
 	}
 	// A group that hands over to the next one also plays a clip after its last song.
 	placement := func(i int) string {
-		if i == len(specs)-1 {
-			return "between"
-		}
-		if inPlace && at[i]+1 != at[i+1] {
+		if i == len(specs)-1 || (inPlace && at[i]+1 != at[i+1]) {
 			return "between"
 		}
 		return "after"
 	}
-	var nodes []*yaml.Node
-	for i := range specs {
-		var node *yaml.Node
-		if inPlace {
-			node = seqNode.Content[at[i]]
-		} else {
-			node = &yaml.Node{}
-			if err := node.Encode(entry(i)); err != nil {
-				return err
-			}
-		}
+	for i, node := range nodes {
 		setYAMLValue(node, []string{"slice"}, slicesOf[i])
 		if yamlChild(node, "interleave") == nil {
 			var il yaml.Node
-			if err := il.Encode(entry(i).Interleave); err != nil {
+			if err := il.Encode(template); err != nil {
 				return err
 			}
 			node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "interleave"}, &il)
 		}
 		setYAMLValue(node, []string{"interleave", "collection"}, specs[i].name)
 		setYAMLValue(node, []string{"interleave", "placement"}, placement(i))
-		nodes = append(nodes, node)
 	}
-	if !inPlace {
+	if inPlace {
+		for i, node := range nodes {
+			seqNode.Content[at[i]] = node
+		}
+	} else {
 		seqNode.Content = slices.Replace(seqNode.Content, at[0], at[len(at)-1]+1, nodes...)
 	}
 
 	for _, plan := range newPlans {
 		// A group removed earlier leaves its plan behind, and gets it back.
-		if _, err := os.Stat(plan); err == nil {
+		if fileExists(plan) {
 			continue
 		}
 		if err := csvplan.WriteYAML(plan, source.Headers, source.Defaults, nil); err != nil {
@@ -349,6 +406,17 @@ func setGroups(pp paths.ProjectPaths, cfg config.Config, collections map[string]
 		}
 	}
 	return writeYAMLDoc(pp.ConfigFile, doc)
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// isClipPlan reports whether a YAML file holds a clip plan's rows.
+func isClipPlan(path string) bool {
+	_, root, err := readYAMLDoc(path)
+	return err == nil && yamlChild(root, "rows") != nil
 }
 
 func renameGroup(pp paths.ProjectPaths, cfg config.Config, collections map[string]project.Collection, old, name string) error {

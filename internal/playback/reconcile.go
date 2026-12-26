@@ -121,6 +121,17 @@ func Reconcile(prev Order, cfg config.Config, collections map[string]project.Col
 				Kind: ChangeDropped, Collection: s.Collection, RowID: s.RowID, File: s.File,
 				Detail: "no longer resolves against the current timeline/pools",
 			})
+			// The row left the pool. Its slot is refilled where it stands, so
+			// the slots after it, locked ones included, do not move up.
+			if takenByKind[k] < len(canonicalByKind[k]) {
+				refill := canonicalByKind[k][takenByKind[k]]
+				takenByKind[k]++
+				survivorsByKind[k] = append(survivorsByKind[k], refill)
+				changes = append(changes, Change{
+					Kind: ChangeFilled, Collection: refill.Collection, RowID: refill.RowID,
+					Detail: "generator refilled the position of a row that left the pool",
+				})
+			}
 			continue
 		}
 		if remaining[k][id] > 0 {

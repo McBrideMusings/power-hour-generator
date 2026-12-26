@@ -177,3 +177,30 @@ func TestReconcileRepeatCollectionGetsNoLeftoverAppend(t *testing.T) {
 		t.Fatalf("interstitial slots = %d, want 0 (a single song has no 'between' insertion point)", count)
 	}
 }
+
+// TestReconcileRemovedRepeatRowLeavesLocksInPlace: a locked slot keeps its
+// position when an earlier slot's row leaves the pool.
+func TestReconcileRemovedRepeatRowLeavesLocksInPlace(t *testing.T) {
+	cfg := config.Config{Timeline: config.TimelineConfig{Sequence: []config.SequenceEntry{{Collection: "songs",
+		Interleave: &config.InterleaveConfig{Collection: "breaks", Every: 1, Placement: "after"}}}}}
+	collections := map[string]project.Collection{
+		"songs":  {Name: "songs", Config: config.CollectionConfig{Selection: "once"}, Rows: rowsWithIDs("s1", "s2", "s3")},
+		"breaks": {Name: "breaks", Config: config.CollectionConfig{Selection: "repeat"}, Rows: rowsWithIDs("i1", "i2", "i3")},
+	}
+	prev, _, err := Reconcile(Order{}, cfg, collections)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev.Slots[5].Locked = true // the break after the third song: i3
+	breaks := collections["breaks"]
+	breaks.Rows = rowsWithIDs("i2", "i3")
+	collections["breaks"] = breaks
+
+	got, _, err := Reconcile(prev, cfg, collections)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := got.Slots[5]; s.RowID != "i3" || !s.Locked {
+		t.Fatalf("the locked slot moved: %+v", got.Slots)
+	}
+}
