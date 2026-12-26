@@ -159,9 +159,8 @@ func NewServiceWithStatus(ctx context.Context, pp paths.ProjectPaths, logger Log
 	}
 	ctx = tools.WithMinimums(ctx, cfg.ToolMinimums())
 
-	cookiesPath := ""
-	if exists, _ := paths.FileExists(pp.CookiesFile); exists {
-		cookiesPath = pp.CookiesFile
+	cookiesPath := findCookies(pp.CookiesFile, paths.SharedCookiesFile())
+	if cookiesPath != "" {
 		logger.Printf("using cookies file: %s", cookiesPath)
 	}
 	globalCfg := tools.LoadGlobalConfig()
@@ -574,6 +573,32 @@ type remoteIDInfo struct {
 	Description string
 }
 
+// findCookies is the first sign-in that exists: the project's own, then the one every project shares.
+func findCookies(files ...string) string {
+	for _, file := range files {
+		if exists, _ := paths.FileExists(file); exists {
+			return file
+		}
+	}
+	return ""
+}
+
+// siteArgs is what every yt-dlp request carries: the sign-in, the way out to the network, and leave to run the
+// scripts YouTube asks a browser to solve. yt-dlp skips a runtime that is not installed.
+func (s *Service) siteArgs() []string {
+	args := []string{"--js-runtimes", "deno", "--js-runtimes", "node", "--js-runtimes", "bun"}
+	if s.CookiesPath != "" {
+		args = append(args, "--cookies", s.CookiesPath)
+	}
+	if s.ytDLPProxy != "" {
+		args = append(args, "--proxy", s.ytDLPProxy)
+	}
+	if s.ytDLPSourceAddr != "" {
+		args = append(args, "--source-address", s.ytDLPSourceAddr)
+	}
+	return args
+}
+
 func (s *Service) queryRemoteID(ctx context.Context, link string) (remoteIDInfo, error) {
 	if s == nil {
 		return remoteIDInfo{}, errors.New("cache service is nil")
@@ -590,16 +615,7 @@ func (s *Service) queryRemoteID(ctx context.Context, link string) (remoteIDInfo,
 		"--no-warnings",
 		"--no-color",
 	}
-	if s.CookiesPath != "" {
-		args = append(args, "--cookies", s.CookiesPath)
-	}
-	if s.ytDLPProxy != "" {
-		args = append(args, "--proxy", s.ytDLPProxy)
-	}
-	if s.ytDLPSourceAddr != "" {
-		args = append(args, "--source-address", s.ytDLPSourceAddr)
-	}
-
+	args = append(args, s.siteArgs()...)
 	args = append(args, link)
 
 	if s.refused.Load() && ExtractYouTubeID(link) != "" {

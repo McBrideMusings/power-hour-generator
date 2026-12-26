@@ -43,7 +43,7 @@ files:
   cookies: cookies.txt
 ```
 
-Point at a different CSV/TSV plan or supply a cookies text file for `yt-dlp` during fetches.
+Point at a different CSV/TSV plan or supply a cookies text file for `yt-dlp` during fetches. A project with no cookies file of its own uses `~/.powerhour/cookies.txt`, so one sign-in serves every project.
 
 ## Plan Settings
 

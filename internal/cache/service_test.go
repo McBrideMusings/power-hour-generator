@@ -479,6 +479,22 @@ func TestServiceResolveDownloadWithCookies(t *testing.T) {
 	}
 }
 
+func TestFindCookiesPrefersTheProjectsOwn(t *testing.T) {
+	dir := t.TempDir()
+	own, shared := filepath.Join(dir, "own.txt"), filepath.Join(dir, "shared.txt")
+	if got := findCookies(own, shared, ""); got != "" {
+		t.Fatalf("no sign-in: got %q", got)
+	}
+	for _, file := range []string{shared, own} {
+		if err := os.WriteFile(file, []byte("cookies"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := findCookies(own, shared); got != file {
+			t.Fatalf("after writing %s: got %q", file, got)
+		}
+	}
+}
+
 func containsCookiesArg(args []string, path string) bool {
 	for i := 0; i < len(args)-1; i++ {
 		if args[i] == "--cookies" && args[i+1] == path {

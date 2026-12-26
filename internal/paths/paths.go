@@ -87,6 +87,15 @@ func ApplyConfig(pp ProjectPaths, cfg config.Config) ProjectPaths {
 	return pp
 }
 
+// SharedCookiesFile is the sign-in every project uses that has none of its own, or "" with no home directory.
+func SharedCookiesFile() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".powerhour", "cookies.txt")
+}
+
 // CollectionOutputDir returns the output directory for a specific collection.
 func (p ProjectPaths) CollectionOutputDir(cfg config.Config, collectionName string) string {
 	collection, ok := cfg.Collections[collectionName]

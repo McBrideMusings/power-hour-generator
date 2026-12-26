@@ -63,16 +63,7 @@ func (s *Service) fetchURL(ctx context.Context, row csvplan.Row, baseName string
 		"--print-to-file", "after_move:filepath", pathFilePath,
 	}
 
-	if s.CookiesPath != "" {
-		args = append(args, "--cookies", s.CookiesPath)
-	}
-	if s.ytDLPProxy != "" {
-		args = append(args, "--proxy", s.ytDLPProxy)
-	}
-	if s.ytDLPSourceAddr != "" {
-		args = append(args, "--source-address", s.ytDLPSourceAddr)
-	}
-
+	args = append(args, s.siteArgs()...)
 	args = append(args, src.Raw)
 
 	if s.refused.Load() && ExtractYouTubeID(src.Raw) != "" {
