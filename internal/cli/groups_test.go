@@ -69,14 +69,14 @@ timeline:
 	check("interstitials songs 1-2 2 clips", "newyear songs 3-4 0 clips")
 	run("rename", "interstitials", "christmas")
 	run("move", "b00002", "newyear")
-	check("christmas songs 1-2 1 clips", "newyear songs 3-4 1 clips")
+	check("christmas songs 1-2 1 clip", "newyear songs 3-4 1 clip")
 	run("set", "christmas=3", "newyear")
-	check("christmas songs 1-3 1 clips", "newyear songs 4-4 1 clips")
+	check("christmas songs 1-3 1 clip", "newyear songs 4-4 1 clip")
 
 	// A new group takes the old name, but not the plan the renamed group kept.
 	run("set", "christmas=1", "newyear=20", "interstitials")
 	// A configured end past the last song is reported as written.
-	check("christmas songs 1-1 1 clips", "newyear songs 2-4 1 clips", "interstitials songs 0-0 0 clips")
+	check("christmas songs 1-1 1 clip", "newyear songs 2-4 1 clip", "interstitials no songs 0 clips")
 	if got := run(); !strings.Contains(got, "christmas") {
 		t.Fatal(got)
 	}

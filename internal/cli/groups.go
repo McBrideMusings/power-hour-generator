@@ -52,7 +52,14 @@ func newGroupsCmd() *cobra.Command {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"groups": groups})
 			}
 			for _, g := range groups {
-				fmt.Fprintf(cmd.OutOrStdout(), "%-20s songs %d-%d  %d clips\n", g.Name, g.From, g.To, g.Clips)
+				songs, noun := "no songs", "clips"
+				if g.From > 0 {
+					songs = fmt.Sprintf("songs %d-%d", g.From, g.To)
+				}
+				if g.Clips == 1 {
+					noun = "clip"
+				}
+				fmt.Fprintf(cmd.OutOrStdout(), "%-20s %s  %d %s\n", g.Name, songs, g.Clips, noun)
 			}
 			return nil
 		},
