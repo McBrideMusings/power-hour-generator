@@ -178,7 +178,6 @@ timeline:
         every: 1
         placement: between
     - collection: songs
-      slice: 31:end
     - file: videos/outro.mp4
       fade_in: 0.5
 ```
@@ -194,7 +193,9 @@ Collection entries support `slice`, which selects rows relative to that collecti
 - `0%:50%` — take the first half of the remaining rows
 - `50%:100%` — take the second half of the remaining rows
 
-When `slice` is omitted it defaults to `start:end`. Percent start bounds round down and percent end bounds round up so percentage splits cover the whole remaining span cleanly.
+When `slice` is omitted it defaults to `start:end`. Percent bounds round down. A percentage split still covers every row, because each entry counts from where the one before it stopped.
+
+To play one set of interstitials in the first half and another in the second, run `powerhour groups set christmas=50% newyear` ([CLI](/cli#interstitial-groups)). It writes one `repeat` collection per group and one sequence entry for each.
 
 File entries do not support `slice`; use `file` plus optional `fade`, `fade_in`, and `fade_out` settings for standalone media inserts.
 

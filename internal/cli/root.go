@@ -80,6 +80,7 @@ func newRootCmd() *cobra.Command {
 		newCleanCmd(),
 		newToolsCmd(),
 		newOrderCmd(),
+		newGroupsCmd(),
 		convertCmd,
 	)
 	// convert operates on a standalone file path; project/json flags don't apply.

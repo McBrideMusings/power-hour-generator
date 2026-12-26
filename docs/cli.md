@@ -501,6 +501,38 @@ go run ./cmd/powerhour library verify [--fix] [--json]
 
 Verifies that all library files are readable and not corrupted. With `--fix`, removes a corrupt download powerhour made and clears its index path so the next `fetch` downloads it again. Local originals and files in an mtvarr library are left in place.
 
+## Interstitial Groups
+
+A group is a collection with `selection: repeat` that plays between the songs of one part of the show. Each group has its own entry in `timeline.sequence` with a `slice` of the songs. `powerhour groups` writes those entries so you do not have to.
+
+### `powerhour groups`
+
+List the groups in play order: name, the songs each covers, and how many clips it holds.
+
+```bash
+powerhour groups [--json]
+```
+
+### `powerhour groups set`
+
+Say which groups there are and where each ends. An end is a song number (`12`) or a share of the songs (`50%`). The last group takes no end.
+
+```bash
+powerhour groups set interstitials=50% newyear
+powerhour groups set interstitials
+```
+
+A new name gets a collection and an empty plan, copied from the first group. A group that still holds clips cannot be left out.
+
+### `powerhour groups rename` / `powerhour groups move`
+
+```bash
+powerhour groups rename <old> <new>
+powerhour groups move <row-id> <group>
+```
+
+`rename` keeps the group's plan file and segment folder. `move` moves one clip into another group's plan.
+
 ## Playback Order
 
 The playback order is the materialized, authoritative list of slots (collection rows and inline `file:` entries) that make up the final concatenated output, stored at `playback-order.yaml` in the project root. Every subcommand reconciles the stored order against the current timeline and pools before acting, and reports what changed (rows dropped, added, or filled) so a stale order is never mutated silently.

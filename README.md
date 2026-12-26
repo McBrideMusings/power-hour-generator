@@ -188,10 +188,9 @@ timeline:
         every: 1
         placement: between
     - collection: songs
-      slice: 31:end
 ```
 
-`slice` defaults to `start:end` when omitted. Valid endpoints include `start`, `end`, positive integers, negative integers from the remaining end, and percentages like `0%:50%` or `50%:100%`.
+`slice` defaults to `start:end` when omitted. Valid endpoints include `start`, `end`, positive integers, negative integers from the remaining end, and percentages like `0%:50%` or `50%:100%`. Each entry counts from where the one before it stopped. `powerhour groups set christmas=50% newyear` writes the entries for two sets of interstitials, one per half of the show.
 
 Global per-user settings live in `~/.powerhour/config.yaml`. Besides encoding defaults and download settings, you can define reusable artist aliases under `metadata_normalization.artist_aliases` so uploader/channel names normalize consistently during fetch and `cache doctor`.
 

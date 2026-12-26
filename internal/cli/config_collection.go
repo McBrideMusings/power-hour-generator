@@ -203,38 +203,79 @@ func applyYAMLChanges(changes []yamlChange) error {
 	for _, c := range changes {
 		doc := docs[c.file]
 		if doc == nil {
-			data, err := os.ReadFile(c.file)
-			if err != nil {
+			var err error
+			if doc, _, err = readYAMLDoc(c.file); err != nil {
 				return err
-			}
-			doc = &yaml.Node{}
-			if err := yaml.Unmarshal(data, doc); err != nil {
-				return fmt.Errorf("%s: %w", c.file, err)
 			}
 			docs[c.file] = doc
 		}
-		if len(doc.Content) == 0 || !setYAMLValue(doc.Content[0], c.path, c.value) {
+		if !setYAMLValue(doc.Content[0], c.path, c.value) {
 			return fmt.Errorf("%s: no place for %s", c.file, strings.Join(c.path, "."))
 		}
 	}
 	for file, doc := range docs {
-		var buf bytes.Buffer
-		enc := yaml.NewEncoder(&buf)
-		enc.SetIndent(4)
-		if err := enc.Encode(doc); err != nil {
-			return err
-		}
-		if err := enc.Close(); err != nil {
-			return err
-		}
-		if err := os.WriteFile(file+".tmp", buf.Bytes(), 0o644); err != nil {
-			return err
-		}
-		if err := os.Rename(file+".tmp", file); err != nil {
+		if err := writeYAMLDoc(file, doc); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// readYAMLDoc returns a file's document node and its top value.
+func readYAMLDoc(file string) (*yaml.Node, *yaml.Node, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, nil, err
+	}
+	doc := &yaml.Node{}
+	if err := yaml.Unmarshal(data, doc); err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", file, err)
+	}
+	if len(doc.Content) == 0 {
+		return nil, nil, fmt.Errorf("%s is empty", file)
+	}
+	return doc, doc.Content[0], nil
+}
+
+func writeYAMLDoc(file string, doc *yaml.Node) error {
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(4)
+	if err := enc.Encode(doc); err != nil {
+		return err
+	}
+	if err := enc.Close(); err != nil {
+		return err
+	}
+	if err := os.WriteFile(file+".tmp", buf.Bytes(), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(file+".tmp", file)
+}
+
+// yamlChild returns the value under key in a mapping, or nil.
+func yamlChild(node *yaml.Node, key string) *yaml.Node {
+	if node == nil || node.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == key {
+			return node.Content[i+1]
+		}
+	}
+	return nil
+}
+
+func cloneYAML(node *yaml.Node) (*yaml.Node, error) {
+	data, err := yaml.Marshal(node)
+	if err != nil {
+		return nil, err
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, err
+	}
+	return doc.Content[0], nil
 }
 
 func setYAMLValue(node *yaml.Node, path []string, value string) bool {
