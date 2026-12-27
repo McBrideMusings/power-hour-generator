@@ -159,8 +159,9 @@ func NewServiceWithStatus(ctx context.Context, pp paths.ProjectPaths, logger Log
 	}
 	ctx = tools.WithMinimums(ctx, cfg.ToolMinimums())
 
-	cookiesPath := findCookies(pp.CookiesFile, paths.SharedCookiesFile())
-	if cookiesPath != "" {
+	cookiesPath := ""
+	if exists, _ := paths.FileExists(pp.CookiesFile); exists {
+		cookiesPath = pp.CookiesFile
 		logger.Printf("using cookies file: %s", cookiesPath)
 	}
 	globalCfg := tools.LoadGlobalConfig()
@@ -571,16 +572,6 @@ type remoteIDInfo struct {
 	Channel     string
 	UploadDate  string
 	Description string
-}
-
-// findCookies is the first sign-in that exists: the project's own, then the one every project shares.
-func findCookies(files ...string) string {
-	for _, file := range files {
-		if exists, _ := paths.FileExists(file); exists {
-			return file
-		}
-	}
-	return ""
 }
 
 // siteArgs is what every yt-dlp request carries: the sign-in, the way out to the network, and leave to run the

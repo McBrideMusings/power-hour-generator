@@ -119,9 +119,9 @@ func (s *Service) fetchURL(ctx context.Context, row csvplan.Row, baseName string
 	return fetched, nil
 }
 
-// ErrRefused reports that YouTube has stopped answering this address, which
-// it does for a while after too many requests.
-var ErrRefused = errors.New("YouTube is refusing requests from this address after too many; fetch again later")
+// ErrRefused reports that YouTube has stopped answering this address: it asks
+// for a sign-in, or says there were too many requests.
+var ErrRefused = errors.New("YouTube is refusing this network address; set another way out in downloads.proxy, or fetch again later")
 
 // noteRefusal recognizes a refusal in yt-dlp's error output. After one, the
 // service asks YouTube nothing more, so a long fetch does not send it a

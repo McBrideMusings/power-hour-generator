@@ -43,7 +43,7 @@ files:
   cookies: cookies.txt
 ```
 
-Point at a different CSV/TSV plan or supply a cookies text file for `yt-dlp` during fetches. A project with no cookies file of its own uses `~/.powerhour/cookies.txt`, so one sign-in serves every project.
+Point at a different CSV/TSV plan or supply a cookies text file for `yt-dlp` during fetches.
 
 ## Plan Settings
 
@@ -122,7 +122,7 @@ For a YouTube row in an `mtvarr` collection, `fetch` and `render`:
 
 Three optional plan columns categorize the video in mtvarr: `version` ("Live at Wembley"), `kind` (`official video`, `lyric video`, `official audio`, `live`, `fan-made` or `other`) and `year`. `fetch` fills in what mtvarr lacks and never replaces a value it already has.
 
-To pace a long fetch, put a `yt-dlp.conf` holding `-t sleep` in the project folder and run `fetch` from there. When YouTube refuses the address for too many requests, `fetch` stops asking it, finishes the rows mtvarr already has, and exits with an error; run it again later to continue.
+To pace a long fetch, put a `yt-dlp.conf` holding `-t sleep` in the project folder and run `fetch` from there. When YouTube refuses the address, asking for a sign-in or saying there were too many requests, `fetch` stops asking it, finishes the rows mtvarr already has, and exits with an error; run it again later to continue, or send downloads out through another address with a proxy.
 
 When an upload fails, or makes no progress for two minutes, the row still renders from the local copy and the next `fetch` tries again. Links that are not YouTube videos stay in the folder.
 
@@ -156,7 +156,12 @@ tools:
     proxy: socks5://127.0.0.1:9050
 ```
 
-Set explicit tool version requirements. Use a concrete version string or `latest`. Supply a `proxy` value when `yt-dlp` should route through a specific network proxy.
+Set explicit tool version requirements. Use a concrete version string or `latest`. Supply a `proxy` value when `yt-dlp` should route through a specific network proxy. To use one for every project, set it in `~/.powerhour/config.yaml`:
+
+```yaml
+downloads:
+  proxy: socks5://127.0.0.1:9050
+```
 
 ## Overlay Profiles
 
