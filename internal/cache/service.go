@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"powerhour/internal/config"
 	"powerhour/internal/library"
@@ -40,12 +41,14 @@ func (s *Service) logf(format string, v ...any) {
 }
 
 type Service struct {
-	Paths            paths.ProjectPaths
-	Logger           Logger
-	Runner           Runner
-	ytDLP            string
-	ffprobe          string
-	CookiesPath      string
+	Paths       paths.ProjectPaths
+	Logger      Logger
+	Runner      Runner
+	ytDLP       string
+	ffprobe     string
+	CookiesPath string
+	// Progress, when set, receives a download\'s ProgressPrefix lines as they happen.
+	Progress         io.Writer
 	ytDLPProxy       string
 	ytDLPSourceAddr  string
 	logOutput        io.Writer
@@ -525,10 +528,11 @@ func (s *Service) resolveRemoteSource(ctx context.Context, idx *Index, link stri
 	if existing, ok := idx.LookupLink(link); ok && strings.TrimSpace(existing) != "" && !force {
 		known.Identifier = existing
 		known.Extractor, known.ID = splitCanonicalIdentifier(existing)
-		if _, ok := idx.GetByIdentifier(existing); ok {
+		if entry, ok := idx.GetByIdentifier(existing); ok && fileExists(entry.CachedPath) {
 			return known, nil
 		}
-		// The link is known but its title and artist are not; ask for them.
+		// The title and artist are not known, or the file is gone and a new one
+		// is named after the video; ask for them.
 	}
 
 	info, err := s.queryRemoteID(ctx, link)
@@ -984,6 +988,7 @@ func filenameTemplateValues(row csvplan.Row, src sourceInfo, key, shortHash stri
 		"PLAN_NAME":     name,
 		"PLAN_START":    start,
 		"PLAN_DURATION": duration,
+		"VIDEO_TITLE":   videoTitle(src.Title),
 	}
 	common["CANONICAL_ID"] = canonicalID
 
@@ -1203,6 +1208,27 @@ func SanitizeSegment(value string) string {
 		result = result[:150]
 	}
 	return result
+}
+
+// videoTitle is a video's own name as a file name: spaces and punctuation stay,
+// and only what a file system or a yt-dlp output template would read goes.
+func videoTitle(title string) string {
+	title = strings.Map(func(r rune) rune {
+		switch {
+		case r == '%':
+			return '％'
+		case r < ' ' || strings.ContainsRune(`/\:*?"<>|$`, r):
+			return ' '
+		}
+		return r
+	}, title)
+	title = strings.Join(strings.Fields(title), " ")
+	// A file name holds 255 bytes, and the id and extension need some of them.
+	for len(title) > 180 {
+		_, size := utf8.DecodeLastRuneInString(title)
+		title = title[:len(title)-size]
+	}
+	return strings.Trim(title, " .-")
 }
 
 func truncateHash(value string, n int) string {

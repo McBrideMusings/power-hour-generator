@@ -57,6 +57,7 @@ downloads:
 | <code v-pre>$HASH</code> / <code v-pre>$HASH10</code> / <code v-pre>$KEY</code> / <code v-pre>$KEY10</code> | SHA-256 hash of source identifier (full or first 10 chars) |
 | <code v-pre>$TITLE</code>, <code v-pre>$ARTIST</code>, <code v-pre>$NAME</code>, <code v-pre>$START</code>, <code v-pre>$DURATION</code> | Sanitized CSV values |
 | <code v-pre>$SOURCE_HOST</code>, <code v-pre>$SOURCE_ID</code> | Source URL hostname and identifier |
+| <code v-pre>$VIDEO_TITLE</code> | The downloaded video's own title, spaces kept |
 
 Run `powerhour validate filenames --project <dir>` to audit and rename existing cache files to the current template.
 
