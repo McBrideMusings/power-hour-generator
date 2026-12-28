@@ -8,11 +8,11 @@ import (
 )
 
 func TestARowAddedHereIsNoDifference(t *testing.T) {
-	coll := project.Collection{Name: "songs", Rows: []csvplan.CollectionRow{
+	coll := project.Collection{Name: "songs", Headers: []string{"title", "link"}, Rows: []csvplan.CollectionRow{
 		{RowID: "a", Link: "https://youtu.be/aaaaaaaaaaa", CustomFields: map[string]string{"id": "a", "title": "Mine"}},
 	}}
 	last := base{added: map[string]map[string]string{"a": {"title": "Mine"}}}
-	report, _, _, err := compare(coll, last, "https://docs.google.com/spreadsheets/d/x", [][]string{{"title", "link"}})
+	report, _, _, err := compare(coll, last, "https://docs.google.com/spreadsheets/d/x", [][]string{{"title", "link"}, {"Theirs", "https://youtu.be/bbbbbbbbbbb"}})
 	if err != nil {
 		t.Fatal(err)
 	}
