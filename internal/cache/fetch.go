@@ -16,6 +16,14 @@ import (
 	"powerhour/pkg/csvplan"
 )
 
+// ProgressPrefix starts each line written to Service.Progress; the rest of the line is JSON.
+const ProgressPrefix = "powerhour-progress "
+
+const (
+	downloadProgress = ProgressPrefix + `{"stage":"download","done":%(progress.downloaded_bytes|0)d,"total":%(progress.total_bytes,progress.total_bytes_estimate|0)d,"video":%(info.vcodec)j,"title":%(info.title)j}`
+	convertProgress  = ProgressPrefix + `{"stage":"convert","title":%(info.title)j}`
+)
+
 type fetchResult struct {
 	Path      string
 	SizeBytes int64
@@ -57,10 +65,23 @@ func (s *Service) fetchURL(ctx context.Context, row csvplan.Row, baseName string
 
 	args := []string{
 		"--no-playlist",
-		"--no-progress",
 		"--force-overwrites",
+		// Left alone, yt-dlp takes YouTube's VP9 and Opus and writes .webm.
+		"--format-sort", "vcodec:h264,res,acodec:aac",
+		"--merge-output-format", "mp4",
+		"--remux-video", "mp4",
 		"--output", template,
 		"--print-to-file", "after_move:filepath", pathFilePath,
+	}
+
+	stdout := logWriter
+	if s.Progress != nil {
+		args = append(args, "--progress", "--newline",
+			"--progress-template", "download:"+downloadProgress,
+			"--progress-template", "postprocess:"+convertProgress)
+		stdout = io.MultiWriter(logWriter, s.Progress)
+	} else {
+		args = append(args, "--no-progress")
 	}
 
 	args = append(args, s.siteArgs()...)
@@ -70,7 +91,7 @@ func (s *Service) fetchURL(ctx context.Context, row csvplan.Row, baseName string
 		return fetchResult{}, ErrRefused
 	}
 	s.logf("yt-dlp row=%d source=%s", row.Index, src.Raw)
-	res, runErr := s.Runner.Run(ctx, s.ytDLP, args, RunOptions{Stdout: logWriter, Stderr: logWriter})
+	res, runErr := s.Runner.Run(ctx, s.ytDLP, args, RunOptions{Stdout: stdout, Stderr: logWriter})
 	if runErr != nil {
 		if s.noteRefusal(res.Stderr) {
 			return fetchResult{}, ErrRefused

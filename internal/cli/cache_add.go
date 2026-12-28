@@ -37,6 +37,7 @@ func newCacheAddCmd() *cobra.Command {
 		artistFlag string
 		dryRun     bool
 		noProbe    bool
+		progress   bool
 	)
 
 	cmd := &cobra.Command{
@@ -61,12 +62,12 @@ Examples:
 
 			// Not a file — treat as a YouTube ID if it looks like one
 			if cache.LooksLikeYouTubeID(arg) {
-				return runCacheDownload(cmd.Context(), arg, titleFlag, artistFlag, dryRun)
+				return runCacheDownload(cmd.Context(), arg, titleFlag, artistFlag, dryRun, progress)
 			}
 
 			// Also try extracting ID from a filename-like string that doesn't exist on disk
 			if id := cache.ExtractVideoIDFromFilename(arg); id != "" {
-				return runCacheDownload(cmd.Context(), id, titleFlag, artistFlag, dryRun)
+				return runCacheDownload(cmd.Context(), id, titleFlag, artistFlag, dryRun, progress)
 			}
 
 			return fmt.Errorf("not a file on disk and not a recognized video ID: %s", arg)
@@ -78,6 +79,7 @@ Examples:
 	cmd.Flags().StringVar(&artistFlag, "artist", "", "Override artist metadata")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview what would happen without making changes")
 	cmd.Flags().BoolVar(&noProbe, "no-probe", false, "Skip ffprobe metadata extraction")
+	cmd.Flags().BoolVar(&progress, "progress", false, "Print download progress to stdout, one JSON line at a time")
 
 	return cmd
 }
@@ -95,7 +97,7 @@ func runCacheLegacyAdd(cmd *cobra.Command, args []string) error {
 }
 
 // runCacheDownload downloads a video by YouTube ID and registers it in the cache.
-func runCacheDownload(ctx context.Context, videoID, titleFlag, artistFlag string, dryRun bool) error {
+func runCacheDownload(ctx context.Context, videoID, titleFlag, artistFlag string, dryRun, progress bool) error {
 	glogf, closer := logx.StartCommand("cache")
 	defer closer.Close()
 
@@ -117,6 +119,9 @@ func runCacheDownload(ctx context.Context, videoID, titleFlag, artistFlag string
 		return err
 	}
 	pp = svc.Paths
+	if progress {
+		svc.Progress = os.Stdout
+	}
 
 	status.Update("Loading cache index...")
 	idx, err := cache.Load(pp)

@@ -217,7 +217,7 @@ Example: `segment_template: "$ID_$INDEX_$TITLE_$NAME"` produces names such as `0
 
 Set explicit tool requirements under the optional `tools` block. Provide a concrete version string or use the keyword `latest` to enforce the most recent release when running checks or installs. Supply a `proxy` value (for example, `socks5://127.0.0.1:9050`) when `yt-dlp` should run through a specific network proxy.
 
-Control source cache filenames via the optional `downloads.filename_template` setting. When omitted, clips save as `<id>.<ext>`. Templates accept `$` placeholders; use `$$` to emit a literal dollar sign. Available substitutions include:
+Control source cache filenames via the optional `downloads.filename_template` setting. When omitted, clips save as `<video title> [<id>].<ext>`. Templates accept `$` placeholders; use `$$` to emit a literal dollar sign. Available substitutions include:
 
 - `$ID` – Remote resources: yt-dlp media identifier; Local files: sanitized source basename (fallback to hash when unavailable).
 - `$INDEX` / `$INDEX_PAD3` – Zero-padded (width 3) plan index.
@@ -225,6 +225,7 @@ Control source cache filenames via the optional `downloads.filename_template` se
 - `$HASH` / `$HASH10` / `$KEY` / `$KEY10` – SHA-256 hash of the source identifier (full or first 10 characters).
 - `$TITLE`, `$ARTIST`, `$NAME`, `$START`, `$DURATION` – Sanitized values from the plan row.
 - `$SOURCE_HOST`, `$SOURCE_ID` – Source URL hostname and identifier (sanitized).
+- `$VIDEO_TITLE` – The downloaded video's own title, spaces kept.
 
 Combine tokens to suit your workflow; for example, `$INDEX_$ID` recreates the previous default while `$TITLE_$ID` produces human-readable names. Run `powerhour validate filenames --project <dir>` anytime to audit and automatically rename existing cache files to the current template.
 

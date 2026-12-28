@@ -139,7 +139,7 @@ files:
     cookies: ""
 tools: {}
 downloads:
-    filename_template: $ID
+    filename_template: $VIDEO_TITLE [$ID]
 cache:
     view:
         # Each entry is a yt-dlp metadata field shown as its own column in the

@@ -558,3 +558,27 @@ func containsFlagArg(args []string, flag, value string) bool {
 	}
 	return false
 }
+
+func TestFetchAsksForMP4(t *testing.T) {
+	root := t.TempDir()
+	runner := &fakeRunner{}
+	var progress strings.Builder
+	svc := &Service{Paths: paths.ProjectPaths{CacheDir: root, LogsDir: root}, Logger: noopLogger{}, Runner: runner, Progress: &progress, ytDLP: "yt-dlp"}
+	// The fake writes no file, so only the arguments matter here.
+	_, _ = svc.fetchURL(context.Background(), csvplan.Row{Index: 1}, "x", sourceInfo{Raw: "https://youtu.be/abcdefghijk"})
+	got := strings.Join(runner.lastDownloadArgs, " ")
+	for _, want := range []string{"--format-sort vcodec:h264,res,acodec:aac", "--merge-output-format mp4", "--remux-video mp4", "--progress --newline"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("yt-dlp args lack %q: %s", want, got)
+		}
+	}
+}
+
+func TestDownloadIsNamedAfterTheVideo(t *testing.T) {
+	svc := &Service{filenameTemplate: "$VIDEO_TITLE [$ID]"}
+	got := svc.buildFilenameParts(csvplan.Row{Index: 1}, sourceInfo{ID: "abcdefghijk", Type: SourceTypeURL, Title: `SNL: 100% "Duet" / $ID`}, "key").Remote
+	// $ID stays as yt-dlp's own field, which it fills with the video's id.
+	if want := "SNL 100\uff05 Duet ID [%(id)s]"; got != want && got != strings.Replace(want, "%(id)s", "abcdefghijk", 1) {
+		t.Errorf("name = %q, want %q", got, want)
+	}
+}

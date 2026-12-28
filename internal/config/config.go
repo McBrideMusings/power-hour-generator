@@ -450,7 +450,7 @@ func Default() Config {
 			DefaultDurationSec: 60,
 		},
 		Tools:     ToolPins{},
-		Downloads: DownloadsConfig{FilenameTemplate: "$ID"},
+		Downloads: DownloadsConfig{FilenameTemplate: "$VIDEO_TITLE [$ID]"},
 		Cache: CacheConfig{
 			View: CacheViewConfig{
 				Columns: []string{"title", "artist", "duration", "disk_usage"},
