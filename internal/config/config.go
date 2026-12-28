@@ -42,6 +42,8 @@ type CollectionConfig struct {
 	// rows come from. Only `powerhour sheet` reads it, and only its `sync`
 	// changes the plan.
 	Sheet string `yaml:"sheet,omitempty"`
+	// Target is how many clips the show wants from this collection, 0 for none said.
+	Target int `yaml:"target,omitempty"`
 	// Display is a presentational label template for this collection's rows,
 	// using the same {token} syntax as overlay text. Any declared column or
 	// defaults value is a valid token. Purely presentational — never affects

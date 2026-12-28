@@ -163,14 +163,12 @@ func (m *Mtvarr) Link(ctx context.Context, ref, videoID string) error {
 	return m.do(ctx, http.MethodPatch, "videos/"+url.PathEscape(ref), nil, strings.NewReader(string(body)), int64(len(body)), "application/json", nil)
 }
 
-// mtvarrUnsorted is the kind mtvarr gives a video nobody has categorized.
-const mtvarrUnsorted = "other"
-
 // Describe fills in version, kind and year. mtvarr puts the first and last in
 // the file's name, so the video's path can change. The kind of a video just
 // uploaded is only mtvarr's guess from its name, so the plan's replaces it.
 func (m *Mtvarr) Describe(ctx context.Context, v Video, d Details) (Video, error) {
-	if d == (Details{}) {
+	// A video the catalog already had is its own source of truth: a project never changes it.
+	if !v.New || d == (Details{}) {
 		return v, nil
 	}
 	path := "videos/" + url.PathEscape(v.Ref)
@@ -182,7 +180,7 @@ func (m *Mtvarr) Describe(ctx context.Context, v Video, d Details) (Video, error
 	if d.Version != "" && held.Version == nil {
 		changes["version"] = d.Version
 	}
-	if d.Kind != "" && d.Kind != held.Kind && (v.New || held.Kind == mtvarrUnsorted) {
+	if d.Kind != "" && d.Kind != held.Kind {
 		changes["kind"] = d.Kind
 	}
 	if d.Year != 0 && held.Year == nil {

@@ -22,6 +22,7 @@ import (
 	"powerhour/internal/render"
 	"powerhour/internal/render/job"
 	"powerhour/internal/render/state"
+	"powerhour/internal/sheet"
 	"powerhour/pkg/csvplan"
 )
 
@@ -58,6 +59,9 @@ type timelineEntryOutput struct {
 	Duration     float64 `json:"duration,omitempty"`
 	CacheStatus  string  `json:"cache_status,omitempty"`
 	RenderStatus string  `json:"render_status,omitempty"`
+	OffSheet     bool    `json:"off_sheet,omitempty"` // not a row of the collection's sheet
+	Overridden   bool    `json:"overridden,omitempty"`
+	SheetMoved   bool    `json:"sheet_moved,omitempty"` // the sheet changed under an edit
 }
 
 // rowStatus captures per-row cache and render status.
@@ -88,6 +92,7 @@ type collectionSummary struct {
 	Rendered     int    `json:"rendered"`
 	Stale        int    `json:"stale"`
 	Missing      int    `json:"missing"`
+	Target       int    `json:"target,omitempty"` // clips the show wants, 0 for none said
 }
 
 // collectionPalette maps sorted collection index to a terminal color.
@@ -170,6 +175,15 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 		if err != nil {
 			return fmt.Errorf("resolve timeline: %w", err)
 		}
+		origins := map[string]map[string]sheet.Origin{}
+		for name, coll := range collections {
+			if coll.Plan == "" {
+				continue
+			}
+			if origins[name], err = sheet.Origins(coll, coll.Config.Sheet); err != nil {
+				return err
+			}
+		}
 		rowOf := make(map[string]rowStatus, len(rows))
 		for _, r := range rows {
 			rowOf[fmt.Sprintf("%s/%d", r.Collection, r.Index)] = r
@@ -222,6 +236,8 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 				out.Selection = string(cfg.Collections[e.Collection].SelectionValue())
 				out.RowID, out.Title, out.Artist, out.Name = row.RowID, r.Title, row.Artist, row.Name
 				out.Link, out.StartTime, out.Duration = row.Link, row.StartRaw, row.DurationSeconds
+				origin := origins[e.Collection][row.RowID]
+				out.OffSheet, out.Overridden, out.SheetMoved = origin.OffSheet, len(origin.Overrides) > 0, len(origin.Moved) > 0
 			}
 			timelineEntries = append(timelineEntries, out)
 		}
@@ -310,7 +326,7 @@ func buildRowStatuses(pp paths.ProjectPaths, cfg config.Config, idx *cache.Index
 
 	for _, collName := range sortedNames {
 		coll := collections[collName]
-		summary := collectionSummary{Name: collName, Total: len(coll.Rows)}
+		summary := collectionSummary{Name: collName, Total: len(coll.Rows), Target: coll.Config.Target}
 		fades := project.EffectiveCollectionFades(cfg, coll)
 
 		sourcePaths := rowSourcePaths(pp, idx, coll.Rows)

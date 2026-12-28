@@ -828,9 +828,6 @@ func (s *Service) resolveFromLibrary(ctx context.Context, idx *Index, row csvpla
 	// powerhour cannot replace it with a new download.
 	if lib.Managed() || !opts.Force {
 		found, ok, err := lib.Find(ctx, req)
-		if err == nil && ok && !opts.NoDownload {
-			found, err = lib.Describe(ctx, found, req.Details)
-		}
 		switch {
 		case err != nil && !local:
 			return false, err

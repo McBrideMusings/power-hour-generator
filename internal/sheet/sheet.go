@@ -120,7 +120,7 @@ type Field struct {
 	Column string `json:"column"`
 	From   string `json:"from"`
 	To     string `json:"to"`
-	// Edited is set when From was typed in the plan since the last sync, so syncing replaces that edit.
+	// Edited is set when From was typed in the plan: syncing keeps it, and only records what the sheet now holds.
 	Edited bool `json:"edited,omitempty"`
 }
 
@@ -159,6 +159,11 @@ type Report struct {
 type base struct {
 	Source string              `yaml:"source"`
 	Rows   []map[string]string `yaml:"rows"`
+	// Moved holds, by row id and column, the value the sheet had before it changed under an edit of the plan.
+	Moved map[string]map[string]string `yaml:"moved,omitempty"`
+
+	// added holds what each row added here took from the catalog.
+	added map[string]map[string]string
 }
 
 // BasePath is where the last synced sheet is kept for a plan.
@@ -419,7 +424,10 @@ func compare(coll project.Collection, last base, source string, cells [][]string
 		}
 	}
 
-	next := base{Source: source}
+	next := base{Source: source, Moved: map[string]map[string]string{}}
+	for id, m := range last.Moved {
+		next.Moved[id] = maps.Clone(m)
+	}
 	edited := slices.Clone(coll.Rows)
 	for i := range edited {
 		edited[i].CustomFields = maps.Clone(edited[i].CustomFields)
@@ -434,6 +442,10 @@ func compare(coll project.Collection, last base, source string, cells [][]string
 	}
 	for i, row := range rows {
 		old := adopted[i]
+		if old != nil {
+			// What the row took from the catalog, so a value typed over it counts as an edit.
+			maps.Copy(old, last.added[old["id"]])
+		}
 		if pairs[i] >= 0 {
 			old = last.Rows[pairs[i]]
 			kept[pairs[i]] = true
@@ -489,6 +501,7 @@ func compare(coll project.Collection, last base, source string, cells [][]string
 				has = r.Link
 			}
 			if c.same(name, row[name], has) {
+				delete(next.Moved[id], name)
 				continue
 			}
 			if c.same(name, row[name], old[name]) {
@@ -497,6 +510,14 @@ func compare(coll project.Collection, last base, source string, cells [][]string
 			}
 			typed := !c.same(name, has, old[name])
 			to := row[name]
+			if typed {
+				if next.Moved[id] == nil {
+					next.Moved[id] = map[string]string{}
+				}
+				next.Moved[id][name] = old[name]
+				change.Fields = append(change.Fields, Field{Column: name, From: has, To: to, Edited: true})
+				continue
+			}
 			switch name {
 			case c.link:
 				to = address(to)
@@ -508,7 +529,7 @@ func compare(coll project.Collection, last base, source string, cells [][]string
 				r.Start, _ = startOf(to)
 			}
 			r.CustomFields[name] = to
-			change.Fields = append(change.Fields, Field{Column: name, From: has, To: to, Edited: typed})
+			change.Fields = append(change.Fields, Field{Column: name, From: has, To: to})
 		}
 		if len(change.Fields) > 0 {
 			report.Changes = append(report.Changes, change)
@@ -561,7 +582,7 @@ func Status(ctx context.Context, name string, load func() (project.Collection, e
 	if err != nil {
 		return report, err
 	}
-	return report, saveBase(coll.Plan, base{Source: source, Rows: append(last.Rows, report.agreed...)})
+	return report, saveBase(coll.Plan, base{Source: source, Rows: append(last.Rows, report.agreed...), Moved: last.Moved})
 }
 
 func prepare(ctx context.Context, name string, load func() (project.Collection, error), source string) (Report, project.Collection, base, error) {
@@ -576,6 +597,9 @@ func prepare(ctx context.Context, name string, load func() (project.Collection, 
 	}
 	last, err := loadBase(coll.Plan, source)
 	if err != nil {
+		return Report{}, coll, base{}, err
+	}
+	if last.added, err = loadAdded(coll.Plan); err != nil {
 		return Report{}, coll, base{}, err
 	}
 	report, synced, next, err := compare(coll, last, source, cells)

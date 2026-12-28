@@ -34,6 +34,7 @@ type collectionValues struct {
 
 func newConfigCmd() *cobra.Command {
 	var duration, fade float64
+	var target int
 	var overlay []string
 
 	cmd := &cobra.Command{
@@ -42,7 +43,7 @@ func newConfigCmd() *cobra.Command {
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
-				if cmd.Flags().Changed("duration") || cmd.Flags().Changed("fade") || cmd.Flags().Changed("overlay") {
+				if cmd.Flags().Changed("duration") || cmd.Flags().Changed("fade") || cmd.Flags().Changed("overlay") || cmd.Flags().Changed("target") {
 					return fmt.Errorf("--duration, --fade and --overlay need a collection")
 				}
 				return runConfigShow(cmd, args)
@@ -81,6 +82,16 @@ func newConfigCmd() *cobra.Command {
 					return fmt.Errorf("collection %q has no YAML plan to hold a default duration", name)
 				}
 				changes = append(changes, yamlChange{file: plan, path: []string{"defaults", coll.DurationHeader}, value: csvplan.FormatDuration(duration)})
+			}
+			if cmd.Flags().Changed("target") {
+				if target < 0 {
+					return fmt.Errorf("target must be 0 or more")
+				}
+				value := strconv.Itoa(target)
+				if target == 0 {
+					value = ""
+				}
+				changes = append(changes, yamlChange{file: file, path: append(at, "target"), value: value})
 			}
 			if cmd.Flags().Changed("fade") {
 				if !(fade >= 0) || math.IsInf(fade, 1) {
@@ -138,6 +149,7 @@ func newConfigCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().Float64Var(&duration, "duration", 0, "default clip length in seconds, to a tenth")
+	cmd.Flags().IntVar(&target, "target", 0, "how many clips the show wants from the collection; 0 removes it")
 	cmd.Flags().Float64Var(&fade, "fade", 0, "fade in and out in seconds, split evenly")
 	cmd.Flags().StringArrayVar(&overlay, "overlay", nil, "drink overlay setting as key=value; an empty value goes back to the default")
 	return cmd

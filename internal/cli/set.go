@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -12,6 +13,7 @@ import (
 	"powerhour/internal/paths"
 	"powerhour/internal/playback"
 	"powerhour/internal/project"
+	"powerhour/internal/sheet"
 	"powerhour/pkg/csvplan"
 )
 
@@ -19,10 +21,11 @@ func newSetCmd() *cobra.Command {
 	var name, start, label string
 	var duration float64
 	var position int
+	var fields, reverts, keeps []string
 
 	cmd := &cobra.Command{
 		Use:   "set <row-id>",
-		Short: "Change a row's start time, duration, label or place in its plan",
+		Short: "Change a row's values or its place in its plan",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			glogf, gcloser := logx.StartCommand("set")
@@ -76,6 +79,42 @@ func newSetCmd() *cobra.Command {
 			if cmd.Flags().Changed("label") {
 				row.CustomFields["label"] = label
 			}
+			for _, pair := range fields {
+				column, value, found := strings.Cut(pair, "=")
+				if !found {
+					return fmt.Errorf("--field takes column=value, not %q", pair)
+				}
+				if err := setValue(coll, row, column, value); err != nil {
+					return err
+				}
+			}
+			if len(reverts)+len(keeps) > 0 {
+				origins, err := sheet.Origins(coll, coll.Config.Sheet)
+				if err != nil {
+					return err
+				}
+				origin := origins[row.RowID]
+				for _, column := range reverts {
+					columns := []string{column}
+					if column == "all" {
+						columns = origin.Overrides
+					}
+					for _, c := range columns {
+						value, ok := origin.Source[c]
+						if !ok && !slices.Contains(sheet.CatalogColumns, c) {
+							return fmt.Errorf("%q has no value to go back to", c)
+						}
+						if err := setValue(coll, row, c, value); err != nil {
+							return err
+						}
+					}
+				}
+				for _, column := range keeps {
+					if err := sheet.Keep(coll, coll.Config.Sheet, row.RowID, column); err != nil {
+						return err
+					}
+				}
+			}
 			if cmd.Flags().Changed("position") {
 				if position < 1 || position > len(coll.Rows) {
 					return fmt.Errorf("position must be between 1 and %d", len(coll.Rows))
@@ -115,6 +154,9 @@ func newSetCmd() *cobra.Command {
 	cmd.Flags().Float64Var(&duration, "duration", 0, "New length in seconds, to tenths")
 	cmd.Flags().StringVar(&label, "label", "", "New label")
 	cmd.Flags().IntVar(&position, "position", 0, "New 1-based place in the plan")
+	cmd.Flags().StringArrayVar(&fields, "field", nil, "New value as column=value; repeatable")
+	cmd.Flags().StringArrayVar(&reverts, "revert", nil, "Set a column back to the sheet's or catalog's value, or `all`; repeatable")
+	cmd.Flags().StringArrayVar(&keeps, "keep", nil, "Keep an edited column although the sheet has changed it since; repeatable")
 	cmd.MarkFlagRequired("collection")
 	return cmd
 }

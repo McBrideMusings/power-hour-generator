@@ -554,20 +554,28 @@ func TestAKeptLocalCopyIsNotASaveFailure(t *testing.T) {
 func TestUploadCarriesThePlansDetails(t *testing.T) {
 	f := newLibFixture(t)
 	f.row.CustomFields = map[string]string{"version": "Live", "kind": "Live", "year": "1998"}
-	f.server.failPatch = true
 	res := f.resolve(t, songs)
-	if res.Warning == "" || res.Entry.Library != "" || !fileExists(res.Entry.CachedPath) {
-		t.Fatalf("uploaded but not categorized: want a warning and the local copy, got %+v", res)
-	}
-	f.server.failPatch = false
-	res = f.resolve(t, songs)
-	f.want(t, 1, 1)
 	v := f.server.videos[0]
 	if v.version != "Live" || v.kind != "live" || v.year != 1998 {
 		t.Fatalf("categorized as %q, %q, %d", v.version, v.kind, v.year)
 	}
-	if res.Warning != "" || !fileExists(res.Entry.CachedPath) || !strings.Contains(res.Entry.CachedPath, "1998") {
+	if res.Warning != "" || !strings.Contains(res.Entry.CachedPath, "1998") {
 		t.Fatalf("the index does not follow the renamed file: %+v", res)
+	}
+}
+
+// The catalog is the source of truth: a plan's values never change a video it already holds.
+func TestAVideoTheCatalogHeldIsNeverChanged(t *testing.T) {
+	f := newLibFixture(t)
+	f.row.CustomFields = map[string]string{"version": "Live", "kind": "Live", "year": "1998"}
+	f.server.failPatch = true
+	if res := f.resolve(t, songs); res.Warning == "" {
+		t.Fatalf("an upload that could not be categorized says nothing: %+v", res)
+	}
+	f.server.failPatch = false
+	f.resolve(t, songs)
+	if v := f.server.videos[0]; v.year != 0 || v.kind == "live" {
+		t.Fatalf("a held video was changed: %q, %d", v.kind, v.year)
 	}
 }
 
