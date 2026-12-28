@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
@@ -253,6 +254,46 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
+// rowSourcePaths finds the video behind each row, "" for one that is not there.
+// The files are looked for together: a busy network share can take seconds to
+// answer about each.
+func rowSourcePaths(pp paths.ProjectPaths, idx *cache.Index, rows []csvplan.CollectionRow) []string {
+	found := make([]string, len(rows))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 32)
+	for i, row := range rows {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			found[i] = rowSourcePath(pp, idx, row.ToRow())
+		}()
+	}
+	wg.Wait()
+	return found
+}
+
+func rowSourcePath(pp paths.ProjectPaths, idx *cache.Index, r csvplan.Row) string {
+	link := strings.TrimSpace(r.Link)
+	if strings.HasPrefix(link, "http://") || strings.HasPrefix(link, "https://") || strings.HasPrefix(link, "youtu") {
+		if entry, ok, err := job.ResolveEntryForRow(pp, idx, r); err == nil && ok {
+			return entry.CachedPath
+		}
+		return ""
+	}
+	if link == "" {
+		return ""
+	}
+	if !filepath.IsAbs(link) {
+		link = filepath.Join(pp.Root, strings.Trim(link, "'\""))
+	}
+	if _, err := os.Stat(link); err != nil {
+		return ""
+	}
+	return link
+}
+
 func buildRowStatuses(pp paths.ProjectPaths, cfg config.Config, idx *cache.Index, rs *state.RenderState, collections map[string]project.Collection, pos playback.PositionIndex, tmpl string) ([]rowStatus, []collectionSummary) {
 	// Sort collection names for deterministic output
 	sortedNames := make([]string, 0, len(collections))
@@ -272,28 +313,14 @@ func buildRowStatuses(pp paths.ProjectPaths, cfg config.Config, idx *cache.Index
 		summary := collectionSummary{Name: collName, Total: len(coll.Rows)}
 		fades := project.EffectiveCollectionFades(cfg, coll)
 
-		for _, collRow := range coll.Rows {
+		sourcePaths := rowSourcePaths(pp, idx, coll.Rows)
+
+		for i, collRow := range coll.Rows {
 			r := collRow.ToRow()
 
-			// Cache status
-			cacheStatus, sourcePath := "missing", ""
-			link := strings.TrimSpace(r.Link)
-			isURL := strings.HasPrefix(link, "http://") || strings.HasPrefix(link, "https://") || strings.HasPrefix(link, "youtu")
-
-			if isURL {
-				entry, ok, err := job.ResolveEntryForRow(pp, idx, r)
-				if err == nil && ok {
-					cacheStatus, sourcePath = "cached", entry.CachedPath
-				}
-			} else if link != "" {
-				// Local file — check if it exists
-				localPath := link
-				if !filepath.IsAbs(localPath) {
-					localPath = filepath.Join(pp.Root, strings.Trim(localPath, "'\""))
-				}
-				if _, err := os.Stat(localPath); err == nil {
-					cacheStatus, sourcePath = "cached", localPath
-				}
+			cacheStatus, sourcePath := "missing", sourcePaths[i]
+			if sourcePath != "" {
+				cacheStatus = "cached"
 			}
 
 			// Build segment for render status

@@ -3,8 +3,10 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
+	"powerhour/internal/cache"
 	"powerhour/internal/config"
 	"powerhour/internal/paths"
 	"powerhour/internal/playback"
@@ -131,4 +133,26 @@ func TestBuildRowStatusesHonorsSequenceEntryFadeOverride(t *testing.T) {
 			t.Errorf("RenderReason = %q, want %q", rows[0].RenderReason, "input changed")
 		}
 	})
+}
+
+func TestRowSourcePathsKeepRowOrder(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "here.mp4"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var rows []csvplan.CollectionRow
+	var want []string
+	for i := range 100 {
+		link, path := "gone.mp4", ""
+		if i%3 == 0 {
+			link, path = "here.mp4", filepath.Join(root, "here.mp4")
+		} else if i%3 == 1 {
+			link = "https://example.com/not-downloaded"
+		}
+		rows = append(rows, csvplan.CollectionRow{Index: i + 1, Link: link})
+		want = append(want, path)
+	}
+	if got := rowSourcePaths(paths.ProjectPaths{Root: root}, &cache.Index{}, rows); !slices.Equal(got, want) {
+		t.Errorf("rowSourcePaths = %q, want %q", got, want)
+	}
 }
