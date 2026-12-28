@@ -116,7 +116,7 @@ func loadCollectionYAMLBareList(data []byte, opts CollectionOptions) ([]Collecti
 
 	var rawRows []map[string]any
 	if err := yaml.Unmarshal(data, &rawRows); err != nil {
-		return nil, 0, fmt.Errorf("parse YAML: %w", err)
+		return nil, 0, err
 	}
 
 	if len(rawRows) == 0 {

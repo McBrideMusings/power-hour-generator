@@ -111,7 +111,7 @@ func (r *CollectionResolver) LoadCollections() (map[string]Collection, error) {
 			} else if ve, ok := err.(csvplan.ValidationErrors); ok {
 				planErrs = ve
 			} else {
-				return nil, fmt.Errorf("load collection %q plan: %w", name, err)
+				return nil, fmt.Errorf("can't read %s: %w", filepath.Base(planPath), err)
 			}
 		}
 

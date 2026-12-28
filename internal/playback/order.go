@@ -64,7 +64,7 @@ func Load(projectRoot string) (Order, bool, error) {
 
 	var order Order
 	if err := yaml.Unmarshal(data, &order); err != nil {
-		return Order{}, false, fmt.Errorf("parse playback order: %w", err)
+		return Order{}, false, fmt.Errorf("can't read %s: %w", FileName, err)
 	}
 
 	return order, true, nil

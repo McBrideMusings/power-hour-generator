@@ -487,7 +487,7 @@ func Load(path string) (Config, error) {
 	// ApplyDefaults below still backfills every scalar field.
 	var cfg Config
 	if err := yaml.Unmarshal(contents, &cfg); err != nil {
-		return Config{}, fmt.Errorf("unmarshal config: %w", err)
+		return Config{}, fmt.Errorf("can't read %s: %w", filepath.Base(path), err)
 	}
 
 	projectRoot := filepath.Dir(path)
