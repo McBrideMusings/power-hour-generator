@@ -494,6 +494,7 @@ func compare(coll project.Collection, last base, source string, cells [][]string
 			continue
 		}
 		r := &edited[at]
+		blank := project.BuildCollectionRow(coll, "")
 		change := Change{Kind: "change", RowID: id, Label: c.label(r.CustomFields)}
 		var mine []string
 		for _, name := range c.columns {
@@ -501,21 +502,24 @@ func compare(coll project.Collection, last base, source string, cells [][]string
 			if name == c.link {
 				has = r.Link
 			}
-			if c.same(name, row[name], has) {
+			// An empty cell stands for what a new row gets, so that value is nobody's edit.
+			to, was := row[name], old[name]
+			if name != c.link {
+				to, was = cmp.Or(to, blank.CustomFields[name]), cmp.Or(was, blank.CustomFields[name])
+			}
+			if c.same(name, to, has) {
 				delete(next.Moved[id], name)
 				continue
 			}
-			if c.same(name, row[name], old[name]) {
+			if c.same(name, to, was) {
 				mine = append(mine, strings.ReplaceAll(name, "_", " "))
 				continue
 			}
-			typed := !c.same(name, has, old[name])
-			to := row[name]
-			if typed {
+			if !c.same(name, has, was) {
 				if next.Moved[id] == nil {
 					next.Moved[id] = map[string]string{}
 				}
-				next.Moved[id][name] = old[name]
+				next.Moved[id][name] = was
 				change.Fields = append(change.Fields, Field{Column: name, From: has, To: to, Edited: true})
 				continue
 			}

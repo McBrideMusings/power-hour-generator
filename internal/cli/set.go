@@ -88,7 +88,13 @@ func newSetCmd() *cobra.Command {
 					return err
 				}
 			}
-			if len(reverts)+len(keeps) > 0 {
+			if len(fields)+len(reverts)+len(keeps) > 0 {
+				// A value set by hand answers the notice that the sheet changed under it.
+				touched := slices.Clone(keeps)
+				for _, pair := range fields {
+					column, _, _ := strings.Cut(pair, "=")
+					touched = append(touched, column)
+				}
 				origins, err := sheet.Origins(coll, coll.Config.Sheet)
 				if err != nil {
 					return err
@@ -99,6 +105,7 @@ func newSetCmd() *cobra.Command {
 					if column == "all" {
 						columns = origin.Overrides
 					}
+					touched = append(touched, columns...)
 					for _, c := range columns {
 						value, ok := origin.Source[c]
 						if !ok && !slices.Contains(sheet.CatalogColumns, c) {
@@ -109,7 +116,10 @@ func newSetCmd() *cobra.Command {
 						}
 					}
 				}
-				for _, column := range keeps {
+				for _, column := range touched {
+					if coll.Config.Sheet == "" {
+						break
+					}
 					if err := sheet.Keep(coll, coll.Config.Sheet, row.RowID, column); err != nil {
 						return err
 					}

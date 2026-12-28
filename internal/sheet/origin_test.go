@@ -59,3 +59,18 @@ func TestSyncKeepsAnEditAndSaysTheSheetMoved(t *testing.T) {
 		t.Fatalf("after keep %+v", got[id])
 	}
 }
+
+func TestAnEmptyCellIsTheValueANewRowGets(t *testing.T) {
+	coll := project.Collection{Name: "songs", Headers: []string{"title", "link", "duration"}, Rows: []csvplan.CollectionRow{
+		{RowID: "a", Link: "https://youtu.be/aaaaaaaaaaa", CustomFields: map[string]string{"id": "a", "title": "A", "duration": "60"}},
+	}}
+	last := base{Rows: []map[string]string{{"id": "a", "title": "A", "link": "https://youtu.be/aaaaaaaaaaa"}}}
+	sheet := [][]string{{"title", "link", "duration"}, {"A", "https://youtu.be/aaaaaaaaaaa", "30"}}
+	report, synced, _, err := compare(coll, last, "https://docs.google.com/spreadsheets/d/x", sheet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Changes) != 1 || report.Changes[0].Fields[0].Edited || synced.Rows[0].CustomFields["duration"] != "30" {
+		t.Fatalf("changes = %+v, duration = %q; want the sheet's 30 applied", report.Changes, synced.Rows[0].CustomFields["duration"])
+	}
+}

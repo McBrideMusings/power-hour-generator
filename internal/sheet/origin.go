@@ -95,11 +95,16 @@ func Origins(coll project.Collection, source string) (map[string]Origin, error) 
 		}
 	}
 	out := map[string]Origin{}
+	blank := project.BuildCollectionRow(coll, "")
 	for _, r := range coll.Rows {
 		o := Origin{Source: map[string]string{}, Overrides: []string{}, Moved: map[string]string{}}
 		if row, ok := held[r.RowID]; ok {
 			for name := range columns {
 				o.Source[name] = row[name]
+				// An empty cell stands for what a new row gets.
+				if name != c.link {
+					o.Source[name] = cmp.Or(row[name], blank.CustomFields[name])
+				}
 			}
 		} else {
 			o.OffSheet = len(last.Rows) > 0

@@ -193,9 +193,14 @@ func newCatalogCmd() *cobra.Command {
 			if inShow(coll, target) {
 				return fmt.Errorf("that video is already in the show")
 			}
-			held["link"] = target
-
 			row := project.BuildCollectionRow(coll, target)
+			// Every column is recorded, so that a value typed later is known from one the row started with.
+			for _, column := range coll.Headers {
+				if _, ok := held[column]; !ok && column != "id" && !slices.Contains(sheet.CatalogColumns, column) {
+					held[column] = row.CustomFields[column]
+				}
+			}
+			held[cmp.Or(project.CollectionOptionsForConfig(coll).LinkHeader, "link")] = target
 			row.RowID = csvplan.NewRowID(coll.Rows)
 			row.CustomFields["id"] = row.RowID
 			values := map[string]string{"title": cmp.Or(title, held["title"]), "artist": cmp.Or(artist, held["artist"])}
