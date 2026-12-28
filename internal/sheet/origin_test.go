@@ -4,7 +4,22 @@ import (
 	"testing"
 
 	"powerhour/internal/project"
+	"powerhour/pkg/csvplan"
 )
+
+func TestARowAddedHereIsNoDifference(t *testing.T) {
+	coll := project.Collection{Name: "songs", Rows: []csvplan.CollectionRow{
+		{RowID: "a", Link: "https://youtu.be/aaaaaaaaaaa", CustomFields: map[string]string{"id": "a", "title": "Mine"}},
+	}}
+	last := base{added: map[string]map[string]string{"a": {"title": "Mine"}}}
+	report, _, _, err := compare(coll, last, "https://docs.google.com/spreadsheets/d/x", [][]string{{"title", "link"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Kept) != 0 {
+		t.Fatalf("kept = %v, want none", report.Kept)
+	}
+}
 
 func TestSyncKeepsAnEditAndSaysTheSheetMoved(t *testing.T) {
 	cells := [][]string{{"title", "artist", "start_time", "link"}, {"Hollis", "RUN DMC", "0:51", "https://youtu.be/OR07r0ZMFb8"}}

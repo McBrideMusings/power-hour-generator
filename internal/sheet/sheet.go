@@ -419,7 +419,8 @@ func compare(coll project.Collection, last base, source string, cells [][]string
 		}
 	}
 	for _, r := range loose {
-		if !inSheet[r["id"]] {
+		// A row added here is meant to be off the sheet, so it is no difference.
+		if !inSheet[r["id"]] && last.added[r["id"]] == nil {
 			report.Kept = append(report.Kept, Note{Label: c.label(r), Reason: "It is in the show and not in the sheet"})
 		}
 	}
