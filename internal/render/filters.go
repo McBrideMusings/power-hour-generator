@@ -104,8 +104,13 @@ func BuildFFmpegCmd(seg Segment, outputPath, videoFilters, audioFilters string, 
 		args = append(args, "-ss", formatTimecode(clip.Row.Start))
 	}
 
+	args = append(args, "-i", sourcePath)
+
+	if seg.AudioStream != nil {
+		args = append(args, "-map", "0:v:0", "-map", "0:"+strconv.Itoa(*seg.AudioStream))
+	}
+
 	args = append(args,
-		"-i", sourcePath,
 		"-t", csvplan.FormatDuration(duration),
 		"-vf", videoFilters,
 	)

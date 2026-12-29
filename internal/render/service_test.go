@@ -51,9 +51,10 @@ func newSkipTestService(t *testing.T, runner cache.Runner) *Service {
 			SegmentsDir: segmentsDir,
 			LogsDir:     logsDir,
 		},
-		Config:     config.Default(),
-		Runner:     runner,
-		ffmpegPath: "ffmpeg-stub",
+		Config:      config.Default(),
+		Runner:      runner,
+		ffprobePath: "ffprobe-stub",
+		ffmpegPath:  "ffmpeg-stub",
 	}
 }
 
@@ -121,11 +122,12 @@ func TestRenderRunsWhenStoredHashMatchesButOutputMissing(t *testing.T) {
 
 	runner.mu.Lock()
 	defer runner.mu.Unlock()
-	if len(runner.calls) != 1 {
-		t.Fatalf("expected exactly 1 runner call, got %d: %+v", len(runner.calls), runner.calls)
+	// One probe for the audio tracks, then the render.
+	if len(runner.calls) != 2 {
+		t.Fatalf("expected exactly 2 runner calls, got %d: %+v", len(runner.calls), runner.calls)
 	}
-	if runner.calls[0].command != svc.ffmpegPath {
-		t.Fatalf("expected ffmpeg command %q, got %q", svc.ffmpegPath, runner.calls[0].command)
+	if runner.calls[1].command != svc.ffmpegPath {
+		t.Fatalf("expected ffmpeg command %q, got %q", svc.ffmpegPath, runner.calls[1].command)
 	}
 }
 
@@ -151,10 +153,11 @@ func TestRenderRunsWhenStoredHashDiffersEvenIfOutputExists(t *testing.T) {
 
 	runner.mu.Lock()
 	defer runner.mu.Unlock()
-	if len(runner.calls) != 1 {
-		t.Fatalf("expected exactly 1 runner call, got %d: %+v", len(runner.calls), runner.calls)
+	// One probe for the audio tracks, then the render.
+	if len(runner.calls) != 2 {
+		t.Fatalf("expected exactly 2 runner calls, got %d: %+v", len(runner.calls), runner.calls)
 	}
-	if runner.calls[0].command != svc.ffmpegPath {
-		t.Fatalf("expected ffmpeg command %q, got %q", svc.ffmpegPath, runner.calls[0].command)
+	if runner.calls[1].command != svc.ffmpegPath {
+		t.Fatalf("expected ffmpeg command %q, got %q", svc.ffmpegPath, runner.calls[1].command)
 	}
 }

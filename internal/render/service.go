@@ -27,7 +27,8 @@ type Service struct {
 	stdout io.Writer
 	stderr io.Writer
 
-	ffmpegPath string
+	ffmpegPath  string
+	ffprobePath string
 }
 
 // Options controls render execution behaviour.
@@ -46,6 +47,8 @@ type Segment struct {
 	Entry      cache.Entry
 	OutputPath string // Optional: if set, overrides default path calculation
 	StoredHash string // Hash from render state; if set, used for change detection
+	// AudioStream is the source stream to take sound from; nil leaves it to ffmpeg.
+	AudioStream *int
 }
 
 // Result captures the outcome of a render attempt.
@@ -98,6 +101,11 @@ func NewService(ctx context.Context, pp paths.ProjectPaths, cfg config.Config, r
 		return nil, errors.New("ffmpeg path not resolved")
 	}
 
+	ffprobePath := ffStatus.Paths["ffprobe"]
+	if ffprobePath == "" {
+		return nil, errors.New("ffprobe path not resolved")
+	}
+
 	if _, missing := tools.ProbeFilters(ctx, ffmpegPath, tools.RequiredFFmpegFilters); len(missing) > 0 {
 		method := tools.DetectFFmpegInstallMethod(ffmpegPath)
 		suggestions := tools.FilterRemediation(missing, method)
@@ -110,10 +118,11 @@ func NewService(ctx context.Context, pp paths.ProjectPaths, cfg config.Config, r
 	}
 
 	return &Service{
-		Paths:      pp,
-		Config:     cfg,
-		Runner:     runner,
-		ffmpegPath: ffmpegPath,
+		Paths:       pp,
+		Config:      cfg,
+		Runner:      runner,
+		ffmpegPath:  ffmpegPath,
+		ffprobePath: ffprobePath,
 	}, nil
 }
 
@@ -241,6 +250,14 @@ func (s *Service) renderOne(ctx context.Context, seg Segment, force bool, report
 	}
 
 	audioFilters := BuildAudioFilters(s.Config)
+
+	input := strings.TrimSpace(seg.SourcePath)
+	if input == "" {
+		input = strings.TrimSpace(seg.CachedPath)
+	}
+	if stream, ok := s.englishAudio(ctx, input); ok {
+		seg.AudioStream = &stream
+	}
 
 	args, err := BuildFFmpegCmd(seg, outputPath, filterGraph, audioFilters, s.Config)
 	if err != nil {
