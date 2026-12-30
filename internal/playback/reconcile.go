@@ -122,15 +122,11 @@ func Reconcile(prev Order, cfg config.Config, collections map[string]project.Col
 				Detail: "no longer resolves against the current timeline/pools",
 			})
 			// The row left the pool. Its slot is refilled where it stands, so
-			// the slots after it, locked ones included, do not move up.
+			// the slots after it, locked ones included, do not move up. The
+			// empty row id is chosen below, once every survivor is counted.
 			if takenByKind[k] < len(canonicalByKind[k]) {
-				refill := canonicalByKind[k][takenByKind[k]]
 				takenByKind[k]++
-				survivorsByKind[k] = append(survivorsByKind[k], refill)
-				changes = append(changes, Change{
-					Kind: ChangeFilled, Collection: refill.Collection, RowID: refill.RowID,
-					Detail: "generator refilled the position of a row that left the pool",
-				})
+				survivorsByKind[k] = append(survivorsByKind[k], Slot{Collection: s.Collection})
 			}
 			continue
 		}
@@ -151,8 +147,7 @@ func Reconcile(prev Order, cfg config.Config, collections map[string]project.Col
 	for k, list := range canonicalByKind {
 		if repeatKind[k] {
 			// Positions the survivors do not cover take the canonical
-			// occupant Materialize put there, which keeps the cycling
-			// pattern for the tail of the run.
+			// occupant Materialize put there, unless another row plays less.
 			fillerByKind[k] = list[min(takenByKind[k], len(list)):]
 			continue
 		}
@@ -176,6 +171,38 @@ func Reconcile(prev Order, cfg config.Config, collections map[string]project.Col
 	// otherwise a leftover canonical occupant fills the gap. Multiset
 	// conservation (survivors ⊆ canonical, filler = canonical − survivors)
 	// guarantees a slot is always available here.
+	// uses counts each repeat row's slots, so a filled position takes a row that
+	// plays less than the canonical one: none plays twice while another waits.
+	uses := make(map[string]map[string]int)
+	for _, list := range survivorsByKind {
+		for _, s := range list {
+			if repeatKind[kindOf(s)] && s.RowID != "" {
+				if uses[s.Collection] == nil {
+					uses[s.Collection] = make(map[string]int)
+				}
+				uses[s.Collection][s.RowID]++
+			}
+		}
+	}
+	fill := func(s Slot, detail string) Slot {
+		if repeatKind[kindOf(s)] {
+			if uses[s.Collection] == nil {
+				uses[s.Collection] = make(map[string]int)
+			}
+			n := uses[s.Collection]
+			for _, row := range collections[s.Collection].Rows {
+				if row.RowID != "" && (s.RowID == "" || n[row.RowID] < n[s.RowID]) {
+					s.RowID = row.RowID
+				}
+			}
+			n[s.RowID]++
+		}
+		changes = append(changes, Change{
+			Kind: ChangeFilled, Collection: s.Collection, RowID: s.RowID, File: s.File, Detail: detail,
+		})
+		return s
+	}
+
 	usedRowIDs := make(map[string]map[string]bool)
 	markUsed := func(s Slot) {
 		if s.Collection == "" {
@@ -193,6 +220,9 @@ func Reconcile(prev Order, cfg config.Config, collections map[string]project.Col
 		if q := survivorsByKind[k]; len(q) > 0 {
 			chosen := q[0]
 			survivorsByKind[k] = q[1:]
+			if chosen.Collection != "" && chosen.RowID == "" {
+				chosen = fill(chosen, "generator refilled the position of a row that left the pool")
+			}
 			result = append(result, chosen)
 			markUsed(chosen)
 			continue
@@ -200,12 +230,9 @@ func Reconcile(prev Order, cfg config.Config, collections map[string]project.Col
 		q := fillerByKind[k]
 		chosen := q[0]
 		fillerByKind[k] = q[1:]
+		chosen = fill(chosen, "generator filled a position with no surviving stored slot")
 		result = append(result, chosen)
 		markUsed(chosen)
-		changes = append(changes, Change{
-			Kind: ChangeFilled, Collection: chosen.Collection, RowID: chosen.RowID, File: chosen.File,
-			Detail: "generator filled a position with no surviving stored slot",
-		})
 	}
 
 	// For each "once" collection, append any pool row occupying no slot in

@@ -204,3 +204,28 @@ func TestReconcileRemovedRepeatRowLeavesLocksInPlace(t *testing.T) {
 		t.Fatalf("the locked slot moved: %+v", got.Slots)
 	}
 }
+
+// A position the stored order does not cover takes a clip that is not already
+// playing, not the one the pool cycle would put there.
+func TestReconcileFillsRepeatSlotsWithUnplayedRows(t *testing.T) {
+	cfg := config.Config{Timeline: config.TimelineConfig{Sequence: []config.SequenceEntry{{Collection: "songs",
+		Interleave: &config.InterleaveConfig{Collection: "breaks", Every: 1, Placement: "after"}}}}}
+	collections := map[string]project.Collection{
+		"songs":  {Name: "songs", Config: config.CollectionConfig{Selection: "once"}, Rows: rowsWithIDs("s1", "s2", "s3")},
+		"breaks": {Name: "breaks", Config: config.CollectionConfig{Selection: "repeat"}, Rows: rowsWithIDs("i1", "i2", "i3", "i4")},
+	}
+	// The third break is missing, and i3, its turn in the cycle, already plays.
+	prev := Order{Slots: []Slot{
+		{Collection: "songs", RowID: "s1"}, {Collection: "breaks", RowID: "i3"},
+		{Collection: "songs", RowID: "s2"}, {Collection: "breaks", RowID: "i1"},
+		{Collection: "songs", RowID: "s3"},
+	}}
+
+	got, _, err := Reconcile(prev, cfg, collections)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id := got.Slots[5].RowID; id != "i2" {
+		t.Fatalf("filled slot = %q, want i2: %+v", id, got.Slots)
+	}
+}
