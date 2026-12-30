@@ -32,6 +32,8 @@ func BuildFilterGraph(seg Segment, cfg config.Config) (string, error) {
 	}
 
 	filters := []string{
+		// Square the pixels first: fitting an anamorphic picture by its stored size stretches it.
+		"scale=w='iw*sar':h=ih",
 		fmt.Sprintf("scale=w=%d:h=%d:force_original_aspect_ratio=1:flags=lanczos", width, height),
 		fmt.Sprintf("pad=w=%d:h=%d:x=(ow-iw)/2:y=(oh-ih)/2:color=black", width, height),
 		"setsar=1",

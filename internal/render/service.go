@@ -255,7 +255,7 @@ func (s *Service) renderOne(ctx context.Context, seg Segment, force bool, report
 	if input == "" {
 		input = strings.TrimSpace(seg.CachedPath)
 	}
-	if stream, ok := s.englishAudio(ctx, input); ok {
+	if stream, ok := s.audioFor(ctx, seg.Clip.Row.CustomFields, input); ok {
 		seg.AudioStream = &stream
 	}
 
