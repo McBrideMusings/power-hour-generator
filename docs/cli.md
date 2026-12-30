@@ -603,7 +603,7 @@ go run ./cmd/powerhour order shuffle [--collection <name>] [--json]
 |------|-------------|
 | `--collection <name>` | Shuffle only this collection's slots; omit to shuffle every collection present in the order |
 
-Scope is global: the shuffled group spans the whole order regardless of which timeline sequence entry produced each slot, so a song can freely cross a `file:` bookend like an intermission clip. Locked slots are excluded. Behavior follows the collection's `selection`: `once` permutes the rows already occupying the group (every row keeps exactly one slot); `repeat` redraws each slot independently from the collection's full pool.
+Scope is global: the shuffled group spans the whole order regardless of which timeline sequence entry produced each slot, so a song can freely cross a `file:` bookend like an intermission clip. Locked slots are excluded. The rows already in a collection's unlocked slots are put in a new order, `once` and `repeat` alike, so none is dropped or doubled.
 
 ### `powerhour order reconcile`
 

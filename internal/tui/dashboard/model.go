@@ -2425,8 +2425,7 @@ func (m Model) handleOrderShuffle(v timelineView) (tea.Model, tea.Cmd) {
 		m.timelineView = v
 		return m, nil
 	}
-	coll, ok := m.collections[sl.Collection]
-	if !ok {
+	if _, ok := m.collections[sl.Collection]; !ok {
 		v.orderNote = fmt.Sprintf("collection %q is not configured", sl.Collection)
 		m.timelineView = v
 		return m, nil
@@ -2439,11 +2438,7 @@ func (m Model) handleOrderShuffle(v timelineView) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	if err := playback.Shuffle(&m.order, sl.Collection, coll.Config.SelectionValue(), playback.Pool(coll), nil); err != nil {
-		v.orderNote = err.Error()
-		m.timelineView = v
-		return m, nil
-	}
+	playback.Shuffle(&m.order, sl.Collection, nil)
 	m.timelineView = v
 	return m.persistOrder(fmt.Sprintf("shuffled %d slots", touched)), nil
 }

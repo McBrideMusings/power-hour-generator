@@ -515,7 +515,7 @@ func runOrderShuffle(cmd *cobra.Command, _ []string) error {
 	glogf, gcloser := logx.StartCommand("order-shuffle")
 	defer gcloser.Close()
 
-	pp, cfg, collections, order, changes, err := loadOrderForMutation()
+	pp, _, collections, order, changes, err := loadOrderForMutation()
 	if err != nil {
 		return err
 	}
@@ -524,18 +524,13 @@ func runOrderShuffle(cmd *cobra.Command, _ []string) error {
 
 	name := strings.TrimSpace(orderShuffleCollection)
 	if name != "" {
-		coll, ok := collections[name]
-		if !ok {
+		if _, ok := collections[name]; !ok {
 			return fmt.Errorf("collection %q is not configured", name)
 		}
-		if err := playback.Shuffle(&order, name, coll.Config.SelectionValue(), playback.Pool(coll), rng); err != nil {
-			return err
-		}
+		playback.Shuffle(&order, name, rng)
 		glogf("shuffled collection %q", name)
 	} else {
-		if err := playback.ShuffleAll(&order, cfg, collections, rng); err != nil {
-			return err
-		}
+		playback.ShuffleAll(&order, rng)
 		glogf("shuffled all collections")
 	}
 

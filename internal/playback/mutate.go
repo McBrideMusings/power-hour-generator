@@ -186,60 +186,30 @@ func SetLock(o *Order, slot int, locked bool) error {
 	return nil
 }
 
-// Shuffle redraws or permutes the occupants of one collection's slots.
+// Shuffle permutes (Fisher-Yates) the rows occupying one collection's unlocked
+// slots, whatever its selection: every row keeps as many slots as it had, so a
+// repeat collection's picked clips are never dropped or doubled.
 // Scope is GLOBAL: the group spans the whole order regardless of which
-// sequence entry produced each slot, so a song can cross a `file:` bookend —
-// it is never scoped to a sequence entry or a contiguous run. Locked slots
-// are excluded from the group and never touched. Behavior comes only from
-// sel — never from the collection's name (ADR 0002).
-//
-//   - config.SelectionOnce: the RowIDs currently occupying the group are
-//     permuted (Fisher-Yates) — every row keeps exactly one slot.
-//   - config.SelectionRepeat: each slot in the group is redrawn uniformly
-//     from pool, independently.
+// sequence entry produced each slot, so a song can cross a `file:` bookend.
 //
 // rng may be nil, in which case a time-seeded source is used — callers that
-// need determinism (tests, and any caller that wants reproducibility) must
-// pass their own.
-func Shuffle(o *Order, collection string, sel config.Selection, pool []string, rng *rand.Rand) error {
+// need determinism must pass their own.
+func Shuffle(o *Order, collection string, rng *rand.Rand) {
 	var group []int
 	for i, s := range o.Slots {
 		if s.Collection == collection && !s.Locked {
 			group = append(group, i)
 		}
 	}
-	if len(group) == 0 {
-		return nil
-	}
 
 	if rng == nil {
 		rng = rand.New(rand.NewSource(time.Now().UnixNano()))
 	}
 
-	switch config.ParseSelection(string(sel)) {
-	case config.SelectionOnce:
-		occupants := make([]string, len(group))
-		for i, idx := range group {
-			occupants[i] = o.Slots[idx].RowID
-		}
-		rng.Shuffle(len(occupants), func(i, j int) {
-			occupants[i], occupants[j] = occupants[j], occupants[i]
-		})
-		for i, idx := range group {
-			o.Slots[idx].RowID = occupants[i]
-		}
-	case config.SelectionRepeat:
-		if len(pool) == 0 {
-			return fmt.Errorf("collection %q: shuffle needs a non-empty pool", collection)
-		}
-		for _, idx := range group {
-			o.Slots[idx].RowID = pool[rng.Intn(len(pool))]
-		}
-	default:
-		return fmt.Errorf("collection %q: unknown selection %q", collection, sel)
-	}
-
-	return nil
+	rng.Shuffle(len(group), func(i, j int) {
+		a, b := &o.Slots[group[i]], &o.Slots[group[j]]
+		a.RowID, b.RowID = b.RowID, a.RowID
+	})
 }
 
 // Pool returns the RowIDs of coll's rows, in plan order, skipping any row
@@ -256,12 +226,10 @@ func Pool(coll project.Collection) []string {
 	return ids
 }
 
-// ShuffleAll shuffles every collection present in the order, each with its
-// own configured selection and pool. Collection names are taken from the
-// order's own slots (not cfg.Collections) and sorted for deterministic
-// iteration, so repeated runs against the same rng seed behave the same way.
-// It backs `order shuffle` with no --collection flag.
-func ShuffleAll(o *Order, cfg config.Config, collections map[string]project.Collection, rng *rand.Rand) error {
+// ShuffleAll shuffles every collection present in the order, each within its
+// own slots, in name order so one seed gives one result. It backs `order
+// shuffle` with no --collection flag.
+func ShuffleAll(o *Order, rng *rand.Rand) {
 	present := make(map[string]bool)
 	for _, s := range o.Slots {
 		if s.Collection != "" {
@@ -276,14 +244,6 @@ func ShuffleAll(o *Order, cfg config.Config, collections map[string]project.Coll
 	sort.Strings(names)
 
 	for _, name := range names {
-		coll, ok := collections[name]
-		if !ok {
-			return fmt.Errorf("collection %q has slots in the order but is not configured", name)
-		}
-		if err := Shuffle(o, name, coll.Config.SelectionValue(), Pool(coll), rng); err != nil {
-			return err
-		}
+		Shuffle(o, name, rng)
 	}
-
-	return nil
 }

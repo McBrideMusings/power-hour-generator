@@ -74,7 +74,7 @@ func (c CollectionConfig) LibraryName() string {
 // Selection is the normalized form of CollectionConfig.Selection — whether a
 // collection's pool is consumed once or cycles. The yaml field itself stays
 // a plain string (validation.go and playback/reconcile.go read it as one);
-// this named type exists only where callers (playback.Shuffle and its
+// this named type exists only where callers (playback.Cycle and its
 // callers) need a typed value instead of a bare string.
 type Selection string
 

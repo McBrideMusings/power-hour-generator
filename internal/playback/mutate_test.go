@@ -55,9 +55,7 @@ func TestShuffleOncePermutesGroup(t *testing.T) {
 	before := collectionRowIDs(o, "songs")
 
 	rng := rand.New(rand.NewSource(1))
-	if err := Shuffle(&o, "songs", config.SelectionOnce, nil, rng); err != nil {
-		t.Fatalf("Shuffle: %v", err)
-	}
+	Shuffle(&o, "songs", rng)
 
 	after := collectionRowIDs(o, "songs")
 	beforeSet := rowIDMultiset(before)
@@ -72,40 +70,6 @@ func TestShuffleOncePermutesGroup(t *testing.T) {
 	}
 }
 
-// TestShuffleRepeatRedrawsFromPool pins the "repeat" behavior: every
-// occupant after the shuffle comes from the supplied pool (not necessarily
-// preserving the pre-shuffle multiset, since draws are independent).
-func TestShuffleRepeatRedrawsFromPool(t *testing.T) {
-	o := newTestOrder()
-	pool := []string{"pool-1", "pool-2", "pool-3"}
-	poolSet := rowIDMultiset(pool)
-
-	rng := rand.New(rand.NewSource(2))
-	if err := Shuffle(&o, "songs", config.SelectionRepeat, pool, rng); err != nil {
-		t.Fatalf("Shuffle: %v", err)
-	}
-
-	for _, s := range o.Slots {
-		if s.Collection != "songs" || s.Locked {
-			continue
-		}
-		if poolSet[s.RowID] == 0 {
-			t.Fatalf("slot occupant %q not present in pool %v", s.RowID, pool)
-		}
-	}
-}
-
-// TestShuffleRepeatEmptyPoolErrors ensures a repeat-selection shuffle with no
-// pool names the collection rather than panicking on an empty slice.
-func TestShuffleRepeatEmptyPoolErrors(t *testing.T) {
-	o := newTestOrder()
-	rng := rand.New(rand.NewSource(3))
-	err := Shuffle(&o, "songs", config.SelectionRepeat, nil, rng)
-	if err == nil {
-		t.Fatal("expected error for empty pool, got nil")
-	}
-}
-
 // TestShuffleSkipsLockedSlots: locking rows leaves those exact slots
 // untouched in both index and occupant.
 func TestShuffleSkipsLockedSlots(t *testing.T) {
@@ -114,9 +78,7 @@ func TestShuffleSkipsLockedSlots(t *testing.T) {
 	lockedBefore := o.Slots[lockedIdx]
 
 	rng := rand.New(rand.NewSource(4))
-	if err := Shuffle(&o, "songs", config.SelectionOnce, nil, rng); err != nil {
-		t.Fatalf("Shuffle: %v", err)
-	}
+	Shuffle(&o, "songs", rng)
 
 	if o.Slots[lockedIdx] != lockedBefore {
 		t.Fatalf("locked slot changed: before=%+v after=%+v", lockedBefore, o.Slots[lockedIdx])
@@ -135,9 +97,7 @@ func TestShuffleScopeIsGlobal(t *testing.T) {
 	for seed := int64(0); seed < 50; seed++ {
 		o := newTestOrder()
 		rng := rand.New(rand.NewSource(seed))
-		if err := Shuffle(&o, "songs", config.SelectionOnce, nil, rng); err != nil {
-			t.Fatalf("Shuffle: %v", err)
-		}
+		Shuffle(&o, "songs", rng)
 		if o.Slots[0].RowID != "aaaaaa" && (o.Slots[0].RowID == "dddddd" || o.Slots[5].RowID == "aaaaaa") {
 			moved = true
 			break
@@ -150,9 +110,7 @@ func TestShuffleScopeIsGlobal(t *testing.T) {
 	// File slots themselves never move or get overwritten.
 	o2 := newTestOrder()
 	rng := rand.New(rand.NewSource(5))
-	if err := Shuffle(&o2, "songs", config.SelectionOnce, nil, rng); err != nil {
-		t.Fatalf("Shuffle: %v", err)
-	}
+	Shuffle(&o2, "songs", rng)
 	for _, i := range []int{1, 4, 7} {
 		if o2.Slots[i].File == "" {
 			t.Fatalf("slot %d lost its file entry after shuffle: %+v", i, o2.Slots[i])
@@ -238,61 +196,33 @@ func TestPoolSkipsEmptyRowIDs(t *testing.T) {
 	}
 }
 
-func TestShuffleAllShufflesEveryPresentCollection(t *testing.T) {
+// Every collection is permuted in its own slots: a repeat collection keeps the
+// clips it had, each as often as before.
+func TestShuffleAllPermutesEachCollection(t *testing.T) {
 	o := Order{Slots: []Slot{
 		{Collection: "songs", RowID: "s1"},
-		{Collection: "songs", RowID: "s2"},
 		{Collection: "interstitials", RowID: "i1"},
+		{Collection: "songs", RowID: "s2"},
+		{Collection: "interstitials", RowID: "i2"},
+		{Collection: "interstitials", RowID: "i2"},
+		{Collection: "interstitials", RowID: "i3", Locked: true},
 		{File: "Intro.mov"},
 	}}
-	cfg := config.Config{
-		Collections: map[string]config.CollectionConfig{
-			"songs":         {Selection: "once"},
-			"interstitials": {Selection: "repeat"},
-		},
-	}
-	collections := map[string]project.Collection{
-		"songs": {
-			Config: cfg.Collections["songs"],
-			Rows: []csvplan.CollectionRow{
-				{RowID: "s1"}, {RowID: "s2"},
-			},
-		},
-		"interstitials": {
-			Config: cfg.Collections["interstitials"],
-			Rows: []csvplan.CollectionRow{
-				{RowID: "i1"}, {RowID: "i2"}, {RowID: "i3"},
-			},
-		},
-	}
+	before := append([]Slot(nil), o.Slots...)
 
-	rng := rand.New(rand.NewSource(7))
-	if err := ShuffleAll(&o, cfg, collections, rng); err != nil {
-		t.Fatalf("ShuffleAll: %v", err)
-	}
+	ShuffleAll(&o, rand.New(rand.NewSource(7)))
 
-	// File slot untouched.
-	if o.Slots[3].File != "Intro.mov" {
-		t.Fatalf("file slot mutated: %+v", o.Slots[3])
-	}
-	// interstitials slot must have redrawn from its 3-row pool (repeat).
-	found := false
-	for _, id := range []string{"i1", "i2", "i3"} {
-		if o.Slots[2].RowID == id {
-			found = true
+	for _, name := range []string{"songs", "interstitials"} {
+		want := rowIDMultiset(collectionRowIDs(Order{Slots: before}, name))
+		got := rowIDMultiset(collectionRowIDs(o, name))
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s rows = %v, want %v", name, got, want)
 		}
 	}
-	if !found {
-		t.Fatalf("interstitials slot got %q, not in pool", o.Slots[2].RowID)
-	}
-}
-
-func TestShuffleAllErrorsOnUnconfiguredCollection(t *testing.T) {
-	o := Order{Slots: []Slot{{Collection: "ghost", RowID: "x"}}}
-	cfg := config.Config{}
-	collections := map[string]project.Collection{}
-	if err := ShuffleAll(&o, cfg, collections, rand.New(rand.NewSource(8))); err == nil {
-		t.Fatal("expected error for a slot collection missing from collections map")
+	for _, i := range []int{5, 6} {
+		if o.Slots[i] != before[i] {
+			t.Fatalf("slot %d moved: %+v", i, o.Slots[i])
+		}
 	}
 }
 
