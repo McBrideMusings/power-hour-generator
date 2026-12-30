@@ -52,6 +52,7 @@ type timelineEntryOutput struct {
 	RowID        string  `json:"row_id,omitempty"`      // this and the rest: collection entries only
 	Selection    string  `json:"selection,omitempty"`   // "repeat": the row may play in many slots
 	Title        string  `json:"title,omitempty"`
+	Label        string  `json:"label,omitempty"` // how the row is named, a collection without titles included
 	Artist       string  `json:"artist,omitempty"`
 	Name         string  `json:"name,omitempty"`
 	Link         string  `json:"link,omitempty"`
@@ -236,6 +237,7 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 				out.Selection = string(cfg.Collections[e.Collection].SelectionValue())
 				out.RowID, out.Title, out.Artist, out.Name = row.RowID, r.Title, row.Artist, row.Name
 				out.Link, out.StartTime, out.Duration = row.Link, row.StartRaw, row.DurationSeconds
+				out.Label = labelForCollectionRow(collections, e.Collection, row.RowID)
 				origin := origins[e.Collection][row.RowID]
 				out.OffSheet, out.Overridden, out.SheetMoved = origin.OffSheet, len(origin.Overrides) > 0, len(origin.Moved) > 0
 			}
