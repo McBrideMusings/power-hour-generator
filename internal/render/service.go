@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -216,7 +215,7 @@ func (s *Service) renderOne(ctx context.Context, seg Segment, force bool, report
 			return result
 		}
 		startSec := clip.Row.Start.Seconds()
-		resolved := math.Floor(videoDur - startSec)
+		resolved := videoDur - startSec
 		if resolved <= 0 {
 			result.Err = fmt.Errorf("start_time %s exceeds video length %s",
 				formatDuration(clip.Row.Start), formatSeconds(videoDur))
