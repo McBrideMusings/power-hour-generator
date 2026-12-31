@@ -238,12 +238,14 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 		Summaries   []collectionSummary   `json:"summaries"`
 		Rows        []rowStatus           `json:"rows"`
 		HasTimeline bool                  `json:"has_timeline"`
+		LevelVolume bool                  `json:"level_volume"`
 		Timeline    []timelineEntryOutput `json:"timeline,omitempty"`
 	}{
 		Project:     pp.Root,
 		Summaries:   summaries,
 		Rows:        rows,
 		HasTimeline: hasTimeline,
+		LevelVolume: cfg.Audio.Loudnorm.EnabledValue(),
 		Timeline:    timelineEntries,
 	}
 

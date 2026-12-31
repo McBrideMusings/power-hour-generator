@@ -398,6 +398,9 @@ func RunCollectionJob(ctx context.Context, p CollectionJobParams) (CollectionJob
 				p.Reporter.Complete(res)
 			}
 		} else {
+			// Already decided: the render must not skip it for an unchanged clip
+			// hash, which a change of encoding settings leaves as it was.
+			seg.StoredHash = ""
 			toRender = append(toRender, seg)
 		}
 	}

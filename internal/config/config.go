@@ -345,7 +345,6 @@ type LoudnormConfig struct {
 	Enabled        *bool    `yaml:"enabled,omitempty"`
 	IntegratedLUFS *float64 `yaml:"integrated_lufs,omitempty"`
 	TruePeak       *float64 `yaml:"true_peak_db,omitempty"`
-	LRA            *float64 `yaml:"lra_db,omitempty"`
 }
 
 // EnabledValue returns the effective enabled flag applying defaults.
@@ -372,14 +371,6 @@ func (l LoudnormConfig) TruePeakValue() float64 {
 	return *l.TruePeak
 }
 
-// LRAValue returns the allowed loudness range.
-func (l LoudnormConfig) LRAValue() float64 {
-	if l.LRA == nil {
-		return 0
-	}
-	return *l.LRA
-}
-
 func (l *LoudnormConfig) applyDefaults(defaults LoudnormConfig) {
 	if l == nil {
 		return
@@ -392,9 +383,6 @@ func (l *LoudnormConfig) applyDefaults(defaults LoudnormConfig) {
 	}
 	if l.TruePeak == nil && defaults.TruePeak != nil {
 		l.TruePeak = floatPtr(*defaults.TruePeak)
-	}
-	if l.LRA == nil && defaults.LRA != nil {
-		l.LRA = floatPtr(*defaults.LRA)
 	}
 }
 
@@ -431,7 +419,6 @@ func Default() Config {
 				Enabled:        boolPtr(true),
 				IntegratedLUFS: floatPtr(-14.0),
 				TruePeak:       floatPtr(-1.5),
-				LRA:            floatPtr(11.0),
 			},
 		},
 		Collections: map[string]CollectionConfig{

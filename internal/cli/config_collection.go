@@ -36,12 +36,23 @@ func newConfigCmd() *cobra.Command {
 	var duration, fade float64
 	var target int
 	var overlay []string
+	var levelVolume bool
 
 	cmd := &cobra.Command{
 		Use:   "config [collection]",
 		Short: "Print the effective configuration, or show and change one collection's values",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("level-volume") {
+				if len(args) != 0 {
+					return fmt.Errorf("--level-volume is for the whole show, not one collection")
+				}
+				pp, err := paths.Resolve(projectDir)
+				if err != nil {
+					return err
+				}
+				return applyYAMLChanges([]yamlChange{{file: pp.ConfigFile, path: []string{"audio", "loudnorm", "enabled"}, value: strconv.FormatBool(levelVolume)}})
+			}
 			if len(args) == 0 {
 				if cmd.Flags().Changed("duration") || cmd.Flags().Changed("fade") || cmd.Flags().Changed("overlay") || cmd.Flags().Changed("target") {
 					return fmt.Errorf("--duration, --fade and --overlay need a collection")
@@ -148,6 +159,7 @@ func newConfigCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&levelVolume, "level-volume", true, "give every clip one volume change to the same loudness; false keeps each source's own")
 	cmd.Flags().Float64Var(&duration, "duration", 0, "default clip length in seconds, to a tenth")
 	cmd.Flags().IntVar(&target, "target", 0, "how many clips the show wants from the collection; 0 removes it")
 	cmd.Flags().Float64Var(&fade, "fade", 0, "fade in and out in seconds, split evenly")
@@ -302,6 +314,9 @@ func setYAMLValue(node *yaml.Node, path []string, value string) bool {
 	scalar := &yaml.Node{Kind: yaml.ScalarNode, Value: value}
 	if _, err := strconv.ParseFloat(value, 64); err != nil {
 		scalar.Tag = "!!str" // quoted when the text would read as something else
+	}
+	if value == "true" || value == "false" {
+		scalar.Tag = "!!bool"
 	}
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		if node.Content[i].Value != key {

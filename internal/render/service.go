@@ -251,8 +251,6 @@ func (s *Service) renderOne(ctx context.Context, seg Segment, force bool, report
 		return result
 	}
 
-	audioFilters := BuildAudioFilters(s.Config)
-
 	input := strings.TrimSpace(seg.SourcePath)
 	if input == "" {
 		input = strings.TrimSpace(seg.CachedPath)
@@ -260,6 +258,16 @@ func (s *Service) renderOne(ctx context.Context, seg Segment, force bool, report
 	if stream, ok := s.audioFor(ctx, seg.Clip.Row.CustomFields, input); ok {
 		seg.AudioStream = &stream
 	}
+
+	gain := 0.0
+	if s.Config.Audio.Loudnorm.EnabledValue() {
+		gain, err = s.measureGain(ctx, seg, input)
+		if err != nil {
+			result.Err = err
+			return result
+		}
+	}
+	audioFilters := BuildAudioFilters(s.Config, gain)
 
 	args, err := BuildFFmpegCmd(seg, outputPath, filterGraph, audioFilters, s.Config)
 	if err != nil {

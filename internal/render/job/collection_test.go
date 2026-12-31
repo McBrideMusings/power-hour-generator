@@ -368,6 +368,51 @@ func TestRunCollectionJob_SkipsUpToDateSegment(t *testing.T) {
 	}
 }
 
+type nothingRunner struct{}
+
+func (nothingRunner) Run(context.Context, string, []string, cache.RunOptions) (cache.RunResult, error) {
+	return cache.RunResult{}, nil
+}
+
+func TestRunCollectionJob_ChangedSettingsRenderAgain(t *testing.T) {
+	pp := testPaths(t)
+	cfg := config.Default()
+	clip := localClip(pp, 1, "Song One", "song-one.mp4", true)
+	seg, err := BuildCollectionRenderSegment(pp, cfg, emptyIndex(), clip)
+	if err != nil {
+		t.Fatalf("BuildCollectionRenderSegment: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(seg.OutputPath), 0o755); err != nil {
+		t.Fatalf("mkdir output dir: %v", err)
+	}
+	if err := os.WriteFile(seg.OutputPath, []byte("already rendered"), 0o644); err != nil {
+		t.Fatalf("write existing output: %v", err)
+	}
+	rs := &state.RenderState{
+		GlobalConfigHash: state.GlobalConfigHash(cfg),
+		Segments:         map[string]state.SegmentState{seg.OutputPath: {InputHash: state.SegmentInputHash(seg, cfg.SegmentFilenameTemplate())}},
+	}
+	if err := rs.Save(pp.RenderStateFile); err != nil {
+		t.Fatalf("save render state: %v", err)
+	}
+
+	off := false
+	cfg.Audio.Loudnorm.Enabled = &off
+	result, err := RunCollectionJob(context.Background(), CollectionJobParams{
+		Paths:         pp,
+		Config:        cfg,
+		Index:         emptyIndex(),
+		Clips:         []project.CollectionClip{clip},
+		RenderService: &render.Service{Paths: pp, Config: cfg, Runner: nothingRunner{}},
+	})
+	if err != nil {
+		t.Fatalf("RunCollectionJob: %v", err)
+	}
+	if len(result.Results) != 1 || result.Results[0].Skipped {
+		t.Fatalf("expected the clip to be rendered again, got %+v", result.Results)
+	}
+}
+
 // 7. DryRun short-circuit: returns Segments/Actions/State without Results.
 func TestRunCollectionJob_DryRunShortCircuits(t *testing.T) {
 	pp := testPaths(t)

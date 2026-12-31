@@ -53,10 +53,10 @@ func TestBuildFilterGraphIncludesOverlays(t *testing.T) {
 
 func TestBuildAudioFilters(t *testing.T) {
 	cfg := config.Default()
-	filters := BuildAudioFilters(cfg)
+	filters := BuildAudioFilters(cfg, 5.5)
 
 	expected := []string{
-		"loudnorm=I=-14:TP=-1.5:LRA=11",
+		"volume=5.5dB,alimiter=limit=0.841",
 		"aresample=48000",
 	}
 	for _, token := range expected {
@@ -153,5 +153,20 @@ func TestSafeFileSlug(t *testing.T) {
 		if got := safeFileSlug(input); got != expected {
 			t.Fatalf("safeFileSlug(%q) = %q; want %q", input, got, expected)
 		}
+	}
+}
+
+func TestGainFromLog(t *testing.T) {
+	for log, want := range map[string]float64{
+		"  I:         -20.0 LUFS": 6,
+		"  I:          -8.5 LUFS": -5.5,
+		"  I:         -70.0 LUFS": 0,
+	} {
+		if got, err := gainFromLog(log, -14); err != nil || got != want {
+			t.Fatalf("gainFromLog(%q) = %v, %v; want %v", log, got, err, want)
+		}
+	}
+	if _, err := gainFromLog("nothing measured", -14); err == nil {
+		t.Fatal("expected an error when ffmpeg reports no loudness")
 	}
 }

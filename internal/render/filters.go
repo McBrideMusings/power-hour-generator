@@ -55,18 +55,16 @@ func BuildFilterGraph(seg Segment, cfg config.Config) (string, error) {
 	return strings.Join(filters, ","), nil
 }
 
-// BuildAudioFilters builds the ffmpeg audio filter chain.
-func BuildAudioFilters(cfg config.Config) string {
+// BuildAudioFilters builds the ffmpeg audio filter chain. gainDB is the clip's
+// one volume change; the limiter only holds the peaks it would push too high.
+func BuildAudioFilters(cfg config.Config, gainDB float64) string {
 	filters := []string{}
 
 	if cfg.Audio.Loudnorm.EnabledValue() {
-		loudnorm := cfg.Audio.Loudnorm
-		params := []string{
-			fmt.Sprintf("I=%s", formatFloat(loudnorm.IntegratedLUFSValue())),
-			fmt.Sprintf("TP=%s", formatFloat(loudnorm.TruePeakValue())),
-			fmt.Sprintf("LRA=%s", formatFloat(loudnorm.LRAValue())),
-		}
-		filters = append(filters, "loudnorm="+strings.Join(params, ":"))
+		ceiling := math.Pow(10, cfg.Audio.Loudnorm.TruePeakValue()/20)
+		filters = append(filters,
+			fmt.Sprintf("volume=%sdB", formatFloat(gainDB)),
+			fmt.Sprintf("alimiter=limit=%.3f:level=false:latency=true", ceiling))
 	}
 
 	if cfg.Audio.SampleRate > 0 {
