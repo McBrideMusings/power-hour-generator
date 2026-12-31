@@ -198,6 +198,10 @@ func (s *Service) renderOne(ctx context.Context, seg Segment, force bool, report
 		return result
 	}
 
+	// The hash is of the segment as asked for, which is what gets stored: a
+	// full-length clip has its duration filled in below.
+	wanted := SegmentInputHash(seg, s.Config.SegmentFilenameTemplate())
+
 	// Validate start time and duration against source video duration
 	if err := s.validateSegmentTiming(ctx, seg, source); err != nil {
 		result.Err = err
@@ -228,8 +232,7 @@ func (s *Service) renderOne(ctx context.Context, seg Segment, force bool, report
 	result.OutputPath = outputPath
 
 	if !force {
-		currentHash := SegmentInputHash(seg, s.Config.SegmentFilenameTemplate())
-		if seg.StoredHash != "" && seg.StoredHash == currentHash {
+		if seg.StoredHash != "" && seg.StoredHash == wanted {
 			if exists, err := paths.FileExists(outputPath); err == nil && exists {
 				result.Skipped = true
 				s.printf("segment %03d up to date, skipping: %s\n", row.Index, outputPath)
