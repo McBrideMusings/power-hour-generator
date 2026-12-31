@@ -204,6 +204,13 @@ To play one set of interstitials in the first half and another in the second, ru
 
 File entries do not support `slice`; use `file` plus optional `fade`, `fade_in`, and `fade_out` settings for standalone media inserts.
 
+A file exported from a video editor can name its editor project with `project`. When the project was saved after the file was written, `status --json` reports `needs_export` for the entry, and `render` and `export` warn that the file has to be exported again.
+
+```yaml
+- file: media/show/intro.mp4
+  project: intro.fcproj
+```
+
 ## TUI Dashboard
 
 ```yaml

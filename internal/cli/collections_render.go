@@ -367,6 +367,10 @@ func renderInlineFiles(ctx context.Context, pp paths.ProjectPaths, cfg config.Co
 			continue
 		}
 
+		if entry.NeedsExport(pp.Root) {
+			fmt.Fprintf(os.Stderr, "warning: %s is older than its project %s: export it again\n", entry.File, entry.Project)
+		}
+
 		sourcePath := entry.File
 		if !filepath.IsAbs(sourcePath) {
 			sourcePath = filepath.Join(pp.Root, sourcePath)

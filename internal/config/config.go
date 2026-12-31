@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -117,6 +118,28 @@ type SequenceEntry struct {
 	Fade       float64           `yaml:"fade,omitempty"`
 	FadeIn     float64           `yaml:"fade_in,omitempty"`
 	FadeOut    float64           `yaml:"fade_out,omitempty"`
+	Project    string            `yaml:"project,omitempty"` // editor project File is exported from
+}
+
+// NeedsExport reports whether the entry's editor project was saved after File
+// was last written, so File no longer shows what the project holds.
+func (e SequenceEntry) NeedsExport(root string) bool {
+	modified := func(path string) (time.Time, bool) {
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(root, path)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return time.Time{}, false
+		}
+		return info.ModTime(), true
+	}
+	if e.File == "" || e.Project == "" {
+		return false
+	}
+	saved, ok := modified(e.Project)
+	exported, found := modified(e.File)
+	return ok && found && saved.After(exported)
 }
 
 // ResolveFade computes effective fade-in and fade-out durations from the three

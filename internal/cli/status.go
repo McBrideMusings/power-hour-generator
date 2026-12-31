@@ -47,6 +47,7 @@ type timelineEntryOutput struct {
 	SourceFile   string  `json:"source_file,omitempty"` // set for inline file entries
 	StoredHash   string  `json:"stored_hash,omitempty"`
 	ComputedHash string  `json:"computed_hash,omitempty"`
+	NeedsExport  bool    `json:"needs_export,omitempty"` // a file whose editor project was saved after it
 	Locked       bool    `json:"locked"`
 	SourcePath   string  `json:"source_path,omitempty"` // the full video on disk, when there is one
 	RowID        string  `json:"row_id,omitempty"`      // this and the rest: collection entries only
@@ -204,6 +205,7 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 					sourcePath = filepath.Join(pp.Root, sourcePath)
 				}
 				seqIdx := e.SequenceEntryIndex
+				out.NeedsExport = cfg.Timeline.Sequence[seqIdx].NeedsExport(pp.Root)
 				out.SourcePath = sourcePath
 				out.SegmentPath = render.InlineSegmentPath(pp.SegmentsDir, seqIdx, sourcePath)
 
