@@ -334,6 +334,27 @@ func InlineSegmentPath(segmentsDir string, seqIdx int, sourceFile string) string
 	return filepath.Join(segmentsDir, "__inline__", fmt.Sprintf("%03d-%s.mp4", seqIdx, sanitizeSegment(basename)))
 }
 
+// InlineSegment is the segment for a timeline file entry. Render, status and
+// finalize must all build it here, or their change checks disagree.
+func InlineSegment(cfg config.Config, seqIdx int, sourcePath, outputPath string) Segment {
+	entry := cfg.Timeline.Sequence[seqIdx]
+	fadeIn, fadeOut := config.ResolveFade(entry.Fade, entry.FadeIn, entry.FadeOut)
+	return Segment{
+		Clip: project.Clip{
+			Sequence:       seqIdx + 1,
+			ClipType:       project.ClipType("__inline__"),
+			TypeIndex:      seqIdx,
+			SourceKind:     project.SourceKindPlan,
+			FadeInSeconds:  fadeIn,
+			FadeOutSeconds: fadeOut,
+			Row:            csvplan.Row{Index: seqIdx + 1, Link: sourcePath},
+		},
+		SourcePath: sourcePath,
+		CachedPath: sourcePath,
+		OutputPath: outputPath,
+	}
+}
+
 func runFFmpeg(ctx context.Context, ffmpegPath string, args []string, stdout, stderr io.Writer) error {
 	cmd := exec.CommandContext(ctx, ffmpegPath, args...)
 	if stdout != nil {

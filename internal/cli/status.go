@@ -208,23 +208,7 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 				out.SegmentPath = render.InlineSegmentPath(pp.SegmentsDir, seqIdx, sourcePath)
 
 				// Compute inline file hashes for change detection display.
-				entry := cfg.Timeline.Sequence[seqIdx]
-				fadeIn, fadeOut := config.ResolveFade(entry.Fade, entry.FadeIn, entry.FadeOut)
-				inlineSeg := render.Segment{
-					Clip: project.Clip{
-						Sequence:       seqIdx + 1,
-						ClipType:       project.ClipType("__inline__"),
-						TypeIndex:      seqIdx,
-						SourceKind:     project.SourceKindPlan,
-						FadeInSeconds:  fadeIn,
-						FadeOutSeconds: fadeOut,
-						Row: csvplan.Row{
-							Index: seqIdx + 1,
-							Link:  sourcePath,
-						},
-					},
-					OutputPath: out.SegmentPath,
-				}
+				inlineSeg := render.InlineSegment(cfg, seqIdx, sourcePath, out.SegmentPath)
 				out.ComputedHash = state.SegmentInputHash(inlineSeg, tmpl)
 				if prior, ok := rs.Segments[state.SegmentKey(inlineSeg)]; ok {
 					out.StoredHash = prior.InputHash

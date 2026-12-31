@@ -384,26 +384,7 @@ func renderInlineFiles(ctx context.Context, pp paths.ProjectPaths, cfg config.Co
 			return fmt.Errorf("create inline segments dir: %w", err)
 		}
 
-		fadeIn, fadeOut := config.ResolveFade(entry.Fade, entry.FadeIn, entry.FadeOut)
-		clip := project.Clip{
-			Sequence:       seqIdx + 1,
-			ClipType:       project.ClipType("__inline__"),
-			TypeIndex:      seqIdx,
-			SourceKind:     project.SourceKindPlan,
-			FadeInSeconds:  fadeIn,
-			FadeOutSeconds: fadeOut,
-			Row: csvplan.Row{
-				Index: seqIdx + 1,
-				Link:  sourcePath,
-			},
-		}
-		seg := render.Segment{
-			Clip:       clip,
-			Overlays:   nil,
-			SourcePath: sourcePath,
-			CachedPath: sourcePath,
-			OutputPath: outPath,
-		}
+		seg := render.InlineSegment(cfg, seqIdx, sourcePath, outPath)
 		if prior, ok := rs.Segments[state.SegmentKey(seg)]; ok {
 			seg.StoredHash = prior.InputHash
 		}

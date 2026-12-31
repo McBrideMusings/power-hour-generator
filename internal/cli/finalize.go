@@ -20,7 +20,6 @@ import (
 	"powerhour/internal/render/state"
 	"powerhour/internal/tools"
 	"powerhour/internal/tui"
-	"powerhour/pkg/csvplan"
 )
 
 var (
@@ -318,22 +317,7 @@ func buildInlineHashes(pp paths.ProjectPaths, cfg config.Config, rs *state.Rende
 			sourcePath = filepath.Join(pp.Root, sourcePath)
 		}
 		segPath := render.InlineSegmentPath(pp.SegmentsDir, seqIdx, sourcePath)
-		fadeIn, fadeOut := config.ResolveFade(entry.Fade, entry.FadeIn, entry.FadeOut)
-		inlineSeg := render.Segment{
-			Clip: project.Clip{
-				Sequence:       seqIdx + 1,
-				ClipType:       project.ClipType("__inline__"),
-				TypeIndex:      seqIdx,
-				SourceKind:     project.SourceKindPlan,
-				FadeInSeconds:  fadeIn,
-				FadeOutSeconds: fadeOut,
-				Row: csvplan.Row{
-					Index: seqIdx + 1,
-					Link:  sourcePath,
-				},
-			},
-			OutputPath: segPath,
-		}
+		inlineSeg := render.InlineSegment(cfg, seqIdx, sourcePath, segPath)
 		info := inlineHashInfo{computed: state.SegmentInputHash(inlineSeg, tmpl)}
 		if rs != nil {
 			if prior, ok := rs.Segments[state.SegmentKey(inlineSeg)]; ok {

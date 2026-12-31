@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"os"
 	"sort"
 
 	"powerhour/internal/config"
@@ -34,6 +35,9 @@ type segmentInput struct {
 	// rename path in internal/render/state can never fire and every reorder
 	// re-encodes the whole project.
 	PlaybackPosition int `json:"playback_position,omitempty"`
+	// SourceStamp is the size and modification time of a timeline file entry,
+	// which is replaced by writing over the same path.
+	SourceStamp string `json:"source_stamp,omitempty"`
 }
 
 // SegmentInputHash returns a deterministic hash of all render-relevant inputs
@@ -67,6 +71,11 @@ func SegmentInputHash(seg Segment, filenameTemplate string) string {
 	if seg.Clip.PlaybackPosition > 0 &&
 		OverlaysDependOnIndex(seg.Overlays, seg.Clip.Row, seg.Clip.DurationSeconds) {
 		input.PlaybackPosition = seg.Clip.PlaybackPosition
+	}
+	if seg.Clip.ClipType == "__inline__" {
+		if info, err := os.Stat(seg.SourcePath); err == nil {
+			input.SourceStamp = fmt.Sprintf("%d:%d", info.Size(), info.ModTime().UnixNano())
+		}
 	}
 	return HashJSON(input)
 }
