@@ -250,6 +250,22 @@ type ConcatResult struct {
 // RunConcat concatenates segments using the ffmpeg concat demuxer. It tries
 // stream copy first; if that fails it automatically re-encodes using enc.
 func RunConcat(ctx context.Context, concatFile, outputPath string, enc tools.ResolvedEncoding, stdout, stderr io.Writer) (ConcatResult, error) {
+	// Written beside the old file and renamed over it, so nothing reading it sees half a video.
+	ext := filepath.Ext(outputPath)
+	partial := strings.TrimSuffix(outputPath, ext) + ".part" + ext
+	defer os.Remove(partial)
+	result, err := concatInto(ctx, concatFile, partial, enc, stdout, stderr)
+	if err != nil {
+		return ConcatResult{}, err
+	}
+	if err := os.Rename(partial, outputPath); err != nil {
+		return ConcatResult{}, fmt.Errorf("replace output: %w", err)
+	}
+	result.OutputPath = outputPath
+	return result, nil
+}
+
+func concatInto(ctx context.Context, concatFile, outputPath string, enc tools.ResolvedEncoding, stdout, stderr io.Writer) (ConcatResult, error) {
 	ffmpegPath, err := tools.Lookup("ffmpeg")
 	if err != nil {
 		return ConcatResult{}, fmt.Errorf("locate ffmpeg: %w", err)

@@ -40,6 +40,10 @@ func BuildFilterGraph(seg Segment, cfg config.Config) (string, error) {
 		fmt.Sprintf("fps=%d", cfg.Video.FPS),
 	}
 
+	overlays := ExpandOverlays(seg.Overlays, EffectiveRow(clip), clipDuration)
+	filters = append(filters, overlays...)
+
+	// Fades come last so the drawn text goes to black with the picture.
 	if fadeIn := math.Min(clipDuration, clip.FadeInSeconds); fadeIn > 0 {
 		filters = append(filters, fmt.Sprintf("fade=t=in:st=0:d=%s", formatFloat(fadeIn)))
 	}
@@ -47,9 +51,6 @@ func BuildFilterGraph(seg Segment, cfg config.Config) (string, error) {
 		start := math.Max(clipDuration-fadeOut, 0)
 		filters = append(filters, fmt.Sprintf("fade=t=out:st=%s:d=%s", formatFloat(start), formatFloat(fadeOut)))
 	}
-
-	overlays := ExpandOverlays(seg.Overlays, EffectiveRow(clip), clipDuration)
-	filters = append(filters, overlays...)
 
 	return strings.Join(filters, ","), nil
 }

@@ -46,6 +46,9 @@ func TestBuildFilterGraphIncludesOverlays(t *testing.T) {
 			t.Fatalf("expected filter graph to contain %q\ngraph: %s", expected, graph)
 		}
 	}
+	if strings.Index(graph, "fade=t=in") < strings.LastIndex(graph, "drawtext=") {
+		t.Fatalf("fades must follow the drawn text\ngraph: %s", graph)
+	}
 }
 
 func TestBuildAudioFilters(t *testing.T) {
