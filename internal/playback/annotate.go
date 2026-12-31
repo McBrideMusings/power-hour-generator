@@ -29,6 +29,7 @@ func AnnotateClips(o Order, collections map[string]project.Collection, clips []p
 	copy(out, clips)
 	for i := range out {
 		out[i].Clip.PlaybackPosition = pos.Of(out[i].CollectionName, out[i].Clip.Row.RowID)
+		out[i].Clip.Final = pos.Final(out[i].CollectionName, out[i].Clip.Row.RowID)
 	}
 	return out
 }
@@ -39,6 +40,13 @@ func AnnotateClips(o Order, collections map[string]project.Collection, clips []p
 // position the render path does, without any of them walking slots.
 type PositionIndex struct {
 	slots map[[2]string]int
+	last  map[string]int // by collection
+}
+
+// Final reports whether a row holds its collection's last position.
+func (p PositionIndex) Final(collection, rowID string) bool {
+	at := p.Of(collection, rowID)
+	return at > 0 && at == p.last[collection]
 }
 
 // NewPositionIndex builds the lookup for a resolved order.
@@ -75,7 +83,7 @@ func NewPositionIndex(o Order, collections map[string]project.Collection) Positi
 			slots[k] = counts[s.Collection]
 		}
 	}
-	return PositionIndex{slots: slots}
+	return PositionIndex{slots: slots, last: counts}
 }
 
 // Of returns the 1-based playback position of a row, or 0 when the row

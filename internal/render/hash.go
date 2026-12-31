@@ -34,7 +34,8 @@ type segmentInput struct {
 	// not change when it moves must not change hash when it moves, or the
 	// rename path in internal/render/state can never fire and every reorder
 	// re-encodes the whole project.
-	PlaybackPosition int `json:"playback_position,omitempty"`
+	PlaybackPosition int  `json:"playback_position,omitempty"`
+	Final            bool `json:"final,omitempty"`
 	// SourceStamp is the size and modification time of a timeline file entry,
 	// which is replaced by writing over the same path.
 	SourceStamp string `json:"source_stamp,omitempty"`
@@ -71,6 +72,7 @@ func SegmentInputHash(seg Segment, filenameTemplate string) string {
 	if seg.Clip.PlaybackPosition > 0 &&
 		OverlaysDependOnIndex(seg.Overlays, seg.Clip.Row, seg.Clip.DurationSeconds) {
 		input.PlaybackPosition = seg.Clip.PlaybackPosition
+		input.Final = seg.Clip.Final
 	}
 	if seg.Clip.ClipType == "__inline__" {
 		if info, err := os.Stat(seg.SourcePath); err == nil {

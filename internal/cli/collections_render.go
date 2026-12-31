@@ -315,6 +315,10 @@ func runCollectionRender(ctx context.Context, cmd *cobra.Command, pp paths.Proje
 		printCollectionRenderSummary(outWriter, fullResults)
 	} else {
 		// Non-TUI: fetch then render sequentially.
+		var events render.ProgressReporter
+		if renderProgressJSON {
+			events = newRenderEvents(cmd.OutOrStdout(), collectionClips)
+		}
 		jobResult, jobErr := job.RunCollectionJob(ctx, job.CollectionJobParams{
 			Paths:         pp,
 			Config:        cfg,
@@ -322,6 +326,7 @@ func runCollectionRender(ctx context.Context, cmd *cobra.Command, pp paths.Proje
 			CacheService:  cacheResolver,
 			RenderService: svc,
 			Clips:         collectionClips,
+			Reporter:      events,
 			Force:         renderForce,
 			Concurrency:   renderConcurrency,
 			PruneScope:    pruneScope,

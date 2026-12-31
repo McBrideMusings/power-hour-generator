@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"powerhour/internal/cache"
 	"powerhour/internal/config"
@@ -403,6 +402,11 @@ func RunCollectionJob(ctx context.Context, p CollectionJobParams) (CollectionJob
 		}
 	}
 
+	segByPath := make(map[string]render.Segment, len(valid))
+	for _, seg := range valid {
+		segByPath[seg.OutputPath] = seg
+	}
+
 	if p.DryRun {
 		return CollectionJobResult{
 			Warnings: warnings,
@@ -412,38 +416,9 @@ func RunCollectionJob(ctx context.Context, p CollectionJobParams) (CollectionJob
 		}, nil
 	}
 
-	var renderResults []render.Result
-	if len(toRender) > 0 && p.RenderService != nil {
-		renderResults = p.RenderService.Render(ctx, toRender, render.Options{
-			Concurrency: p.Concurrency,
-			Force:       p.Force,
-			Reporter:    p.Reporter,
-		})
-	}
-
-	fullResults := mergeResults(clips, preflight, shouldRender, renderResults, skip)
-
-	rs.GlobalConfigHash = state.GlobalConfigHash(p.Config)
-	segByPath := make(map[string]render.Segment, len(valid))
-	for _, seg := range valid {
-		segByPath[seg.OutputPath] = seg
-	}
-	for _, res := range fullResults {
-		if !res.Skipped && res.Err == nil && res.OutputPath != "" {
-			if seg, ok := segByPath[res.OutputPath]; ok {
-				rs.Segments[state.SegmentKey(seg)] = state.SegmentState{
-					InputHash:  state.SegmentInputHash(seg, filenameTemplate),
-					RenderedAt: time.Now(),
-					SourcePath: seg.CachedPath,
-					DurationS:  seg.Clip.DurationSeconds,
-					OutputPath: seg.OutputPath,
-				}
-			}
-		}
-	}
-	// A renamed segment was not re-encoded, so it produced no result above —
-	// but its file now lives somewhere new and its entry has to say so, or
-	// the next reorder looks for it at the old path.
+	// A renamed segment is not re-encoded, so it produces no result: its
+	// entry has to say where the file lives now, or the next reorder looks for
+	// it at the old path.
 	for i, a := range actions {
 		if a.Action != state.ActionRename {
 			continue
@@ -452,6 +427,34 @@ func RunCollectionJob(ctx context.Context, p CollectionJobParams) (CollectionJob
 		entry := rs.Segments[key]
 		entry.OutputPath = valid[i].OutputPath
 		rs.Segments[key] = entry
+	}
+	// Changed encoding settings outdate every earlier render. Saying so per
+	// entry lets each new one be recorded as current on its own.
+	if hash := state.GlobalConfigHash(p.Config); hash != rs.GlobalConfigHash {
+		for key, entry := range rs.Segments {
+			entry.InputHash = ""
+			rs.Segments[key] = entry
+		}
+		rs.GlobalConfigHash = hash
+	}
+
+	var renderResults []render.Result
+	if len(toRender) > 0 && p.RenderService != nil {
+		if planner, ok := p.Reporter.(Planner); ok {
+			planner.Planned(toRender)
+		}
+		recorder := &recorder{next: p.Reporter, state: rs, path: p.Paths.RenderStateFile, segments: segByPath, template: filenameTemplate}
+		renderResults = p.RenderService.Render(ctx, toRender, render.Options{
+			Concurrency: p.Concurrency,
+			Force:       p.Force,
+			Reporter:    recorder,
+		})
+	}
+
+	fullResults := mergeResults(clips, preflight, shouldRender, renderResults, skip)
+
+	for _, res := range fullResults {
+		record(rs, segByPath, filenameTemplate, res)
 	}
 	// The keep-set is every clip this job saw, not just the ones it rendered:
 	// a row whose source failed to fetch is still a live row, and dropping its

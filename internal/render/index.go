@@ -16,6 +16,7 @@ func EffectiveRow(clip project.Clip) csvplan.Row {
 	row := clip.Row
 	if clip.PlaybackPosition > 0 {
 		row.Index = clip.PlaybackPosition
+		row.Final = clip.Final
 	}
 	return row
 }

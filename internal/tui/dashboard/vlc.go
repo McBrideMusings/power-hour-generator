@@ -162,6 +162,7 @@ func resolveRenderedSegment(pp paths.ProjectPaths, cfg config.Config, pos playba
 		// path this resolves to is wrong without it — the row's segment
 		// would look missing the moment the order moved it.
 		PlaybackPosition: pos.Of(collName, row.RowID),
+		Final:            pos.Final(collName, row.RowID),
 		ClipType:         project.ClipType(collName),
 		TypeIndex:        row.Index,
 		Row:              row.ToRow(),

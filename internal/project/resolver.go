@@ -36,14 +36,16 @@ type Clip struct {
 	// playback.AnnotateClips, never by the resolver — the resolver walks
 	// collections, which know nothing about playback order.
 	PlaybackPosition int
-	ClipType         ClipType
-	TypeIndex        int
-	Row              csvplan.Row
-	SourceKind       ClipSourceKind
-	MediaPath        string
-	DurationSeconds  float64
-	FadeInSeconds    float64
-	FadeOutSeconds   float64
+	// Final marks the clip at its collection's last position in the order.
+	Final           bool
+	ClipType        ClipType
+	TypeIndex       int
+	Row             csvplan.Row
+	SourceKind      ClipSourceKind
+	MediaPath       string
+	DurationSeconds float64
+	FadeInSeconds   float64
+	FadeOutSeconds  float64
 }
 
 func resolveProjectPath(root, value string) string {

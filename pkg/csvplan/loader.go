@@ -82,6 +82,7 @@ func (r headerResolver) canonical(name string) string {
 
 // Row represents a validated entry from the powerhour plan file.
 type Row struct {
+	Final bool // the last number of its collection; set for drawing, never read from a plan
 	Index int
 	// RowID is the stable per-row id carried over from CollectionRow. It
 	// survives reordering and edits, so the render layer can key state by

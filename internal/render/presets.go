@@ -195,6 +195,9 @@ func presetSongInfo(opts map[string]string, row csvplan.Row, clipDuration float6
 	if showNumber {
 		numberText := renderOverlayTemplate("{index}", row)
 		numberText = strings.TrimSpace(numberText)
+		if row.Final {
+			numberText += "!"
+		}
 		if numberText != "" {
 			numberY := fmt.Sprintf("h-text_h-%d", bottomMargin)
 			// Layer 1: thick black outline

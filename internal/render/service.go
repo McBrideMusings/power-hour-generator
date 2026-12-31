@@ -159,10 +159,10 @@ func (s *Service) Render(ctx context.Context, segments []Segment, opts Options) 
 	)
 
 	for i, seg := range segments {
+		sem <- struct{}{}
 		if opts.Reporter != nil {
 			opts.Reporter.Start(seg)
 		}
-		sem <- struct{}{}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

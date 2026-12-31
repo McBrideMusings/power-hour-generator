@@ -335,6 +335,7 @@ func buildRowStatuses(pp paths.ProjectPaths, cfg config.Config, idx *cache.Index
 				// The filename template may embed the playback position, so
 				// the path computed below is only right with it set.
 				PlaybackPosition: pos.Of(collName, r.RowID),
+				Final:            pos.Final(collName, r.RowID),
 				ClipType:         project.ClipType(collName),
 				TypeIndex:        r.Index,
 				Row:              r,

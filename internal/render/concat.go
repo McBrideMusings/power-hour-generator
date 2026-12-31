@@ -166,6 +166,7 @@ func buildCollectionPaths(pp paths.ProjectPaths, cfg config.Config, pos playback
 			// The filename template may embed the playback position, so
 			// finalize would look for the wrong file without it.
 			PlaybackPosition: pos.Of(name, row.RowID),
+			Final:            pos.Final(name, row.RowID),
 			ClipType:         project.ClipType(name),
 			TypeIndex:        row.Index,
 			Row:              row,

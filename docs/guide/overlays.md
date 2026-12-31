@@ -161,6 +161,8 @@ Renders title, artist, an optional credit line, and a persistent index badge (tw
 | Credit: {name} | Regular | 32px | Bottom-left, bottom-aligned with number | Last 4s, 0.5s fade |
 | Number badge | Bold | 140px | Bottom-right, two-layer (outline + fill) | Persistent |
 
+The number of the last song in the play order is drawn with an exclamation mark (`60!`).
+
 The credit line only appears when the `name` field is present in the CSV/YAML plan. All elements share a `bottom_margin` (default 40px) for vertical alignment.
 
 **Configurable options:**

@@ -13,11 +13,12 @@ import (
 )
 
 var (
-	renderConcurrency int
-	renderForce       bool
-	renderDryRun      bool
-	renderIndexArg    []string
-	renderNoProgress  bool
+	renderConcurrency  int
+	renderForce        bool
+	renderDryRun       bool
+	renderIndexArg     []string
+	renderNoProgress   bool
+	renderProgressJSON bool
 )
 
 func newRenderCmd() *cobra.Command {
@@ -33,6 +34,7 @@ func newRenderCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&renderForce, "force", false, "Re-render even if segment output already exists")
 	cmd.Flags().BoolVar(&renderDryRun, "dry-run", false, "Show what would change without rendering")
 	cmd.Flags().BoolVar(&renderNoProgress, "no-progress", false, "Disable interactive progress output")
+	cmd.Flags().BoolVar(&renderProgressJSON, "progress-json", false, "With --no-progress, print a JSON line as each clip is queued, encoded and finished")
 	cmd.Flags().StringSliceVar(&renderIndexArg, "index", nil, "Limit render to specific 1-based row index or range like 5-10 (repeat flag for multiple)")
 	addCollectionRenderFlags(cmd)
 
